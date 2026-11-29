@@ -89,6 +89,7 @@ func main() {
 	notification.Register(mux, guard, notification.NewRepository(db))
 	review.Register(mux, guard, review.NewRepository(db))
 	order.Register(mux, guard, order.NewRepository(db))
+	var paymentGateway payment.Gateway
 	if cfg.PaymentWebhookSecret == "" {
 		log.Printf("payments: PAYMENT_WEBHOOK_SECRET not set; checkout and payment webhooks are disabled")
 	} else {
@@ -103,6 +104,7 @@ func main() {
 		if err != nil {
 			log.Fatalf("payments: %v", err)
 		}
+		paymentGateway = gw
 		payment.Register(mux, guard, payment.NewService(payment.NewRepository(db), gw))
 		if gw.Name() == payment.StripeProvider {
 			log.Printf("payments: STRIPE TEST MODE (test keys only, no real money moves)")
@@ -118,7 +120,12 @@ func main() {
 	instructor.Register(mux, guard, instructor.NewService(instructor.NewRepository(db)), instructor.Uploader{
 		Dir: cfg.UploadDir, MaxVideo: cfg.MaxVideoMB << 20, MaxImage: 5 << 20,
 	})
-	admin.Register(mux, guard, admin.NewService(admin.NewRepository(db)))
+	adminSvc := admin.NewService(admin.NewRepository(db))
+	if refunder, ok := paymentGateway.(admin.ProviderRefunder); ok {
+		adminSvc.WithRefunder(refunder)
+		log.Printf("payments: admin refunds go through %s (test mode)", refunder.RefundProvider())
+	}
+	admin.Register(mux, guard, adminSvc)
 	corporate.Register(mux, guard, corporate.NewService(corporate.NewRepository(db)))
 	employer.Register(mux, guard, db)
 

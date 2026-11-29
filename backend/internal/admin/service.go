@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -11,9 +12,28 @@ var (
 	ErrSelf       = errors.New("you cannot perform this action on your own account")
 )
 
-type Service struct{ repo *Repository }
+type Service struct {
+	repo     *Repository
+	refunder ProviderRefunder
+}
 
 func NewService(repo *Repository) *Service { return &Service{repo: repo} }
+
+// ProviderRefunder returns money through the payment provider (Stripe test
+// mode). Without one, refunds are recorded in the database only (sandbox).
+type ProviderRefunder interface {
+	// RefundProvider is the provider name stored in payment_events.provider.
+	RefundProvider() string
+	// RefundPayment refunds amountMinor of providerPaymentID. The same
+	// idempotencyKey must return the same refund, so a retry never refunds twice.
+	RefundPayment(ctx context.Context, providerPaymentID string, amountMinor int64, idempotencyKey string) (refundID string, err error)
+}
+
+// WithRefunder enables provider refunds.
+func (s *Service) WithRefunder(r ProviderRefunder) *Service {
+	s.refunder = r
+	return s
+}
 
 func invalid(msg string) error { return fmt.Errorf("%w: %s", ErrValidation, msg) }
 
@@ -103,7 +123,7 @@ func (s *Service) Refund(paymentID, adminID int64, req RefundRequest) (RefundRes
 	if req.Amount != nil && *req.Amount <= 0 {
 		return RefundResult{}, invalid("amount must be positive")
 	}
-	return s.repo.Refund(paymentID, adminID, req)
+	return s.repo.Refund(paymentID, adminID, req, s.refunder)
 }
 
 func (s *Service) PendingInstructors() ([]PendingInstructor, error) {

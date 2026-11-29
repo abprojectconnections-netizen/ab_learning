@@ -78,6 +78,8 @@ type RefundResult struct {
 	Amount        float64 `json:"amount"`
 	TotalRefunded float64 `json:"total_refunded"`
 	OrderStatus   string  `json:"order_status"`
+	// ProviderRefundID is set when the money was returned through Stripe (test mode).
+	ProviderRefundID string `json:"provider_refund_id,omitempty"`
 }
 
 type RejectRequest struct {
