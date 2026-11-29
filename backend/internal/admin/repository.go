@@ -1,9 +1,12 @@
 package admin
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"math"
 	"strings"
 
 	"github.com/ablearning/api/internal/database"
@@ -12,6 +15,9 @@ import (
 var (
 	ErrNotFound = errors.New("not found")
 	ErrState    = errors.New("invalid state for this action")
+	// ErrProvider means the payment provider refused or could not be reached;
+	// nothing was recorded and the refund can be retried.
+	ErrProvider = errors.New("payment provider refund failed; nothing was recorded, retry later")
 )
 
 type Repository struct{ db *sql.DB }
@@ -328,7 +334,12 @@ func (r *Repository) ListPayments(status string) ([]Payment, error) {
 // Refund records a processed refund. Row-locks the payment so concurrent
 // requests cannot refund more than was paid. (Actual gateway money movement
 // is a Phase 4 concern — this records the platform-side state.)
-func (r *Repository) Refund(paymentID, adminID int64, req RefundRequest) (RefundResult, error) {
+// Refund records a refund. With a provider refunder the money is returned
+// through the provider inside the same transaction (payment row locked), so a
+// failed provider call records nothing. The idempotency key depends only on the
+// payment, the amount already refunded and this amount: a retry after a lost
+// commit returns the provider's existing refund instead of a second one.
+func (r *Repository) Refund(paymentID, adminID int64, req RefundRequest, refunder ProviderRefunder) (RefundResult, error) {
 	tx, err := r.db.Begin()
 	if err != nil {
 		return RefundResult{}, err
@@ -360,6 +371,24 @@ func (r *Repository) Refund(paymentID, adminID int64, req RefundRequest) (Refund
 	if refund <= 0 || refund > remaining+1e-9 {
 		return RefundResult{}, ErrState
 	}
+	providerRefundID := ""
+	if refunder != nil {
+		var providerPaymentID sql.NullString
+		err := tx.QueryRow(`SELECT JSON_UNQUOTE(JSON_EXTRACT(payload, '$.data.object.id')) FROM payment_events
+			WHERE payment_id = ? AND provider = ? AND event_type = 'payment.succeeded' AND error IS NULL
+			ORDER BY id DESC LIMIT 1`, paymentID, refunder.RefundProvider()).Scan(&providerPaymentID)
+		if errors.Is(err, sql.ErrNoRows) || (err == nil && providerPaymentID.String == "") {
+			return RefundResult{}, fmt.Errorf("%w: no %s payment is recorded for this payment", ErrState, refunder.RefundProvider())
+		}
+		if err != nil {
+			return RefundResult{}, err
+		}
+		key := fmt.Sprintf("refund-%d-%d-%d", paymentID, toMinor(already), toMinor(refund))
+		providerRefundID, err = refunder.RefundPayment(context.Background(), providerPaymentID.String, toMinor(refund), key)
+		if err != nil {
+			return RefundResult{}, fmt.Errorf("%w: %v", ErrProvider, err)
+		}
+	}
 	res, err := tx.Exec(`INSERT INTO refunds (payment_id, amount, reason, status, processed_by) VALUES (?,?,?,'processed',?)`,
 		paymentID, refund, req.Reason, adminID)
 	if err != nil {
@@ -374,11 +403,15 @@ func (r *Repository) Refund(paymentID, adminID int64, req RefundRequest) (Refund
 			return RefundResult{}, err
 		}
 	}
-	if err := audit(tx, adminID, "payment.refund", "payment", paymentID, map[string]any{"amount": refund, "reason": req.Reason}); err != nil {
+	if err := audit(tx, adminID, "payment.refund", "payment", paymentID, map[string]any{"amount": refund, "reason": req.Reason, "provider_refund_id": providerRefundID}); err != nil {
 		return RefundResult{}, err
 	}
 	if err := tx.Commit(); err != nil {
 		return RefundResult{}, err
 	}
-	return RefundResult{RefundID: rid, PaymentID: paymentID, Amount: refund, TotalRefunded: total, OrderStatus: orderStatus}, nil
+	return RefundResult{RefundID: rid, PaymentID: paymentID, Amount: refund, TotalRefunded: total, OrderStatus: orderStatus, ProviderRefundID: providerRefundID}, nil
+}
+
+func toMinor(v float64) int64 {
+	return int64(math.Round(v * 100))
 }

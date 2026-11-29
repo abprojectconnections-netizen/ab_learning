@@ -69,4 +69,4 @@ Stripe test mode locally:
 3. `POST /api/v1/checkout` returns `client_secret`; the app confirms the PaymentIntent with Stripe's SDK, and `payment_intent.succeeded` enrolls the learner.
 4. Test with Stripe test cards (e.g. `4242 4242 4242 4242`) or `stripe trigger payment_intent.succeeded`.
 
-Admin refunds currently update the database only; they do not yet call Stripe's refund API.
+With `PAYMENT_PROVIDER=stripe`, `POST /api/v1/admin/payments/{id}/refund` refunds through Stripe (test mode) first and records the refund only if Stripe accepted it; a failure returns 502 and records nothing. With the sandbox provider, refunds are recorded in the database only.

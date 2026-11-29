@@ -169,3 +169,72 @@ func (g *StripeGateway) ParseWebhook(body []byte, header string, now time.Time) 
 		Data: EventData{Reference: obj.Metadata["reference"], Amount: obj.Amount, Currency: strings.ToUpper(obj.Currency)},
 	}, nil
 }
+
+// RefundProvider names the provider whose payment events hold the PaymentIntent id.
+func (g *StripeGateway) RefundProvider() string { return StripeProvider }
+
+// RefundPayment refunds amountMinor of a PaymentIntent (test mode only).
+func (g *StripeGateway) RefundPayment(ctx context.Context, paymentIntentID string, amountMinor int64, idempotencyKey string) (string, error) {
+	if !strings.HasPrefix(paymentIntentID, "pi_") {
+		return "", fmt.Errorf("stripe: %q is not a PaymentIntent id", paymentIntentID)
+	}
+	if amountMinor <= 0 {
+		return "", fmt.Errorf("stripe: refund amount must be positive")
+	}
+	form := url.Values{}
+	form.Set("payment_intent", paymentIntentID)
+	form.Set("amount", strconv.FormatInt(amountMinor, 10))
+	var out struct {
+		ID       string `json:"id"`
+		Status   string `json:"status"`
+		Livemode bool   `json:"livemode"`
+	}
+	if err := g.post(ctx, "/v1/refunds", form, idempotencyKey, &out); err != nil {
+		return "", err
+	}
+	if out.Livemode {
+		return "", ErrLiveMode
+	}
+	if out.ID == "" || out.Status == "failed" || out.Status == "canceled" {
+		return "", fmt.Errorf("stripe: refund was not accepted (status %q)", out.Status)
+	}
+	return out.ID, nil
+}
+
+// post sends a form-encoded request and decodes a successful JSON response.
+func (g *StripeGateway) post(ctx context.Context, path string, form url.Values, idempotencyKey string, out any) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, g.apiBase+path, strings.NewReader(form.Encode()))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+g.secretKey)
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Idempotency-Key", idempotencyKey)
+	res, err := g.client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	if err != nil {
+		return err
+	}
+	var e struct {
+		Error *struct {
+			Message string `json:"message"`
+			Type    string `json:"type"`
+		} `json:"error"`
+	}
+	_ = json.Unmarshal(body, &e)
+	if res.StatusCode >= 300 || e.Error != nil {
+		msg := "unknown error"
+		if e.Error != nil {
+			msg = e.Error.Type + ": " + e.Error.Message
+		}
+		return fmt.Errorf("stripe: HTTP %d: %s", res.StatusCode, msg)
+	}
+	if err := json.Unmarshal(body, out); err != nil {
+		return fmt.Errorf("stripe: unexpected response (HTTP %d)", res.StatusCode)
+	}
+	return nil
+}

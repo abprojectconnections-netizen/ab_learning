@@ -2,6 +2,7 @@ package admin
 
 import (
 	"errors"
+	"log"
 	"net/http"
 
 	"github.com/ablearning/api/internal/httpx"
@@ -47,6 +48,9 @@ func fail(w http.ResponseWriter, err error) {
 		httpx.Error(w, http.StatusConflict, err.Error())
 	case errors.Is(err, ErrSelf):
 		httpx.Error(w, http.StatusForbidden, err.Error())
+	case errors.Is(err, ErrProvider):
+		log.Printf("admin: %v", err)
+		httpx.Error(w, http.StatusBadGateway, ErrProvider.Error())
 	default:
 		httpx.Error(w, http.StatusInternalServerError, "internal error")
 	}

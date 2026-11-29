@@ -176,3 +176,42 @@ func TestSandboxPrepareIsNoop(t *testing.T) {
 		t.Fatal("sandbox header")
 	}
 }
+
+func TestStripeRefundPayment(t *testing.T) {
+	f := &fakeStripe{status: 200, body: `{"id":"re_1","status":"succeeded","livemode":false}`}
+	g := stripeGW(t, f)
+	id, err := g.RefundPayment(context.Background(), "pi_1", 25000, "refund-60-0-25000")
+	if err != nil || id != "re_1" {
+		t.Fatalf("RefundPayment = %q, %v", id, err)
+	}
+	r, form := f.requests[0], f.forms[0]
+	if r.URL.Path != "/v1/refunds" || r.Header.Get("Idempotency-Key") != "refund-60-0-25000" || r.Header.Get("Authorization") != "Bearer "+stripeKey {
+		t.Fatalf("request: %s %v", r.URL.Path, r.Header)
+	}
+	if form.Get("payment_intent") != "pi_1" || form.Get("amount") != "25000" {
+		t.Fatalf("form: %v", form)
+	}
+	if g.RefundProvider() != "stripe" {
+		t.Fatal("refund provider")
+	}
+}
+
+func TestStripeRefundPaymentErrors(t *testing.T) {
+	for name, f := range map[string]*fakeStripe{
+		"stripe error": {status: 400, body: `{"error":{"type":"invalid_request_error","message":"already refunded"}}`},
+		"failed":       {status: 200, body: `{"id":"re_1","status":"failed"}`},
+		"live":         {status: 200, body: `{"id":"re_1","status":"succeeded","livemode":true}`},
+		"no id":        {status: 200, body: `{}`},
+	} {
+		if _, err := stripeGW(t, f).RefundPayment(context.Background(), "pi_1", 100, "k"); err == nil {
+			t.Errorf("%s: want error", name)
+		}
+	}
+	g := stripeGW(t, &fakeStripe{status: 200, body: `{}`})
+	if _, err := g.RefundPayment(context.Background(), "abp_ref", 100, "k"); err == nil {
+		t.Error("non-PaymentIntent id must be refused before calling Stripe")
+	}
+	if _, err := g.RefundPayment(context.Background(), "pi_1", 0, "k"); err == nil {
+		t.Error("zero amount must be refused")
+	}
+}
