@@ -1,13 +1,17 @@
 // Package payment implements checkout and payment webhooks in SANDBOX mode only.
 //
-// The Gateway interface isolates the payment provider. The only implementation
-// shipped here is SandboxGateway, which signs and verifies webhooks with
-// HMAC-SHA256 (Stripe-style "t=<unix>,v1=<hex>" header). It refuses to start in
-// any mode other than "sandbox", so live payments cannot be enabled by
-// configuration alone: that requires a new, separately reviewed gateway.
+// The Gateway interface isolates the payment provider. Two implementations
+// exist, both TEST MODE ONLY:
+//   - SandboxGateway: our own simulator (HMAC-SHA256 signed webhooks), no network.
+//   - StripeGateway: Stripe test mode (sk_test_/rk_test_ keys only; live keys
+//     and live-mode events are refused).
+//
+// Live payments cannot be enabled by configuration alone: that requires a
+// separately reviewed change and explicit authorization.
 package payment
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -56,9 +60,35 @@ type EventData struct {
 // Gateway is the boundary to a payment provider.
 type Gateway interface {
 	Name() string
+	// NewReference returns our merchant reference stored in payments.provider_ref.
 	NewReference() (string, error)
+	// Prepare registers the payment with the provider after the order is
+	// committed. It must be idempotent for the same reference, because a
+	// replayed checkout calls it again.
+	Prepare(ctx context.Context, in PrepareInput) (Prepared, error)
+	// SignatureHeaderName is the HTTP header carrying the webhook signature.
+	SignatureHeaderName() string
 	ParseWebhook(body []byte, signature string, now time.Time) (Event, error)
 }
+
+// PrepareInput describes a committed, pending payment.
+type PrepareInput struct {
+	Reference   string
+	OrderCode   string
+	AmountMinor int64
+	Currency    string
+	Method      string
+}
+
+// Prepared is what the client needs to complete the payment with the provider.
+type Prepared struct {
+	ProviderPaymentID string
+	ClientSecret      string
+}
+
+// ErrProviderUnavailable means the provider could not be reached or refused
+// the request; the client may retry with the same Idempotency-Key.
+var ErrProviderUnavailable = errors.New("payment provider unavailable; retry with the same Idempotency-Key")
 
 // SandboxGateway is the test-mode gateway.
 type SandboxGateway struct{ secret []byte }
@@ -75,6 +105,13 @@ func NewSandboxGateway(mode, secret string) (*SandboxGateway, error) {
 }
 
 func (g *SandboxGateway) Name() string { return SandboxProvider }
+
+func (g *SandboxGateway) SignatureHeaderName() string { return SignatureHeader }
+
+// Prepare is a no-op: the sandbox is driven by signed test webhooks.
+func (g *SandboxGateway) Prepare(context.Context, PrepareInput) (Prepared, error) {
+	return Prepared{}, nil
+}
 
 func (g *SandboxGateway) NewReference() (string, error) {
 	b := make([]byte, 12)

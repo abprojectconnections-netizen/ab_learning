@@ -49,3 +49,30 @@ func TestValidateRejectsLivePaymentsInEveryEnvironment(t *testing.T) {
 		}
 	}
 }
+
+func TestValidatePaymentProvider(t *testing.T) {
+	base := Config{Env: "dev", MaxVideoMB: 1, RateLimitRequests: 1, RateLimitWindowSec: 1, PaymentMode: "sandbox"}
+	ok := []Config{base}
+	for _, key := range []string{"sk_test_abc", "rk_test_abc"} {
+		c := base
+		c.PaymentProvider, c.StripeSecretKey = "stripe", key
+		ok = append(ok, c)
+	}
+	for _, c := range ok {
+		if err := c.Validate(); err != nil {
+			t.Errorf("%+v: %v", c.PaymentProvider, err)
+		}
+	}
+	for name, mut := range map[string]func(*Config){
+		"unknown provider":   func(c *Config) { c.PaymentProvider = "paypal" },
+		"stripe without key": func(c *Config) { c.PaymentProvider = "stripe" },
+		"stripe live key":    func(c *Config) { c.PaymentProvider, c.StripeSecretKey = "stripe", "sk_live_abc" },
+		"stripe publishable": func(c *Config) { c.PaymentProvider, c.StripeSecretKey = "stripe", "pk_test_abc" },
+	} {
+		c := base
+		mut(&c)
+		if err := c.Validate(); err == nil {
+			t.Errorf("%s: must be rejected", name)
+		}
+	}
+}

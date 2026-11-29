@@ -276,3 +276,43 @@ func TestCheckoutRejectsUnavailableOwnedAndFreeCourses(t *testing.T) {
 		}
 	})
 }
+
+func expectSuccessfulCheckout(mock sqlmock.Sqlmock) {
+	expectIdempotencyInsert(mock, two, 1)
+	mock.ExpectQuery("FROM courses WHERE status = 'published'").
+		WillReturnRows(courseRows([3]float64{10, 500, 400}, [3]float64{11, 300, 300}))
+	mock.ExpectQuery("SELECT COUNT").WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(0))
+	mock.ExpectExec("INSERT INTO orders").WillReturnResult(sqlmock.NewResult(50, 1))
+	mock.ExpectExec("INSERT INTO order_items").WillReturnResult(sqlmock.NewResult(1, 1))
+	mock.ExpectExec("INSERT INTO order_items").WillReturnResult(sqlmock.NewResult(2, 1))
+	mock.ExpectExec("INSERT INTO payments").WillReturnResult(sqlmock.NewResult(60, 1))
+	mock.ExpectExec("UPDATE idempotency_keys SET response_status").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectCommit()
+}
+
+func TestServiceCheckoutReturnsStripeClientSecret(t *testing.T) {
+	f := &fakeStripe{status: 200, body: `{"id":"pi_9","client_secret":"pi_9_secret","livemode":false}`}
+	r, mock := newRepo(t)
+	expectSuccessfulCheckout(mock)
+	svc := NewService(r, stripeGW(t, f))
+
+	out, _, err := svc.Checkout(context.Background(), 1, idemKey, two)
+	if err != nil {
+		t.Fatalf("Checkout: %v", err)
+	}
+	if out.Provider != "stripe" || out.ClientSecret != "pi_9_secret" || out.OrderID != 50 {
+		t.Fatalf("result: %+v", out)
+	}
+	if f.forms[0].Get("amount") != "70000" || f.forms[0].Get("metadata[reference]") != out.ProviderRef {
+		t.Fatalf("intent must use the committed amount and reference: %v", f.forms[0])
+	}
+}
+
+func TestServiceCheckoutProviderFailureIsRetryable(t *testing.T) {
+	r, mock := newRepo(t)
+	expectSuccessfulCheckout(mock)
+	svc := NewService(r, failingGateway{*newGW(t)})
+	if _, _, err := svc.Checkout(context.Background(), 1, idemKey, two); !errors.Is(err, ErrProviderUnavailable) {
+		t.Fatalf("got %v, want ErrProviderUnavailable", err)
+	}
+}

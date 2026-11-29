@@ -44,6 +44,10 @@ type CheckoutResult struct {
 	Currency    string  `json:"currency"`
 	Status      string  `json:"status"`
 	Sandbox     bool    `json:"sandbox"`
+	Provider    string  `json:"provider,omitempty"`
+	// ClientSecret lets the app confirm a Stripe PaymentIntent. It is never
+	// stored: replays fetch it again from the provider.
+	ClientSecret string `json:"client_secret,omitempty"`
 }
 
 // Outcome describes what a webhook delivery did.
