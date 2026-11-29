@@ -75,6 +75,9 @@ func (g *StripeGateway) NewReference() (string, error) {
 // Prepare creates (or, for the same reference, returns again) a PaymentIntent.
 // Stripe's Idempotency-Key makes the retry return the same intent.
 func (g *StripeGateway) Prepare(ctx context.Context, in PrepareInput) (Prepared, error) {
+	if in.ReturnURL != "" {
+		return g.prepareCheckoutSession(ctx, in)
+	}
 	form := url.Values{}
 	form.Set("amount", strconv.FormatInt(in.AmountMinor, 10))
 	form.Set("currency", strings.ToLower(in.Currency))
@@ -237,4 +240,38 @@ func (g *StripeGateway) post(ctx context.Context, path string, form url.Values, 
 		return fmt.Errorf("stripe: unexpected response (HTTP %d)", res.StatusCode)
 	}
 	return nil
+}
+
+// prepareCheckoutSession creates a hosted Stripe Checkout page. The reference is
+// copied onto the PaymentIntent, so payment_intent.* webhooks and refunds work
+// exactly as for the direct PaymentIntent flow.
+func (g *StripeGateway) prepareCheckoutSession(ctx context.Context, in PrepareInput) (Prepared, error) {
+	form := url.Values{}
+	form.Set("mode", "payment")
+	form.Set("success_url", in.ReturnURL)
+	form.Set("cancel_url", in.ReturnURL)
+	form.Set("client_reference_id", in.Reference)
+	form.Set("metadata[reference]", in.Reference)
+	form.Set("payment_intent_data[metadata][reference]", in.Reference)
+	form.Set("payment_intent_data[metadata][order_code]", in.OrderCode)
+	form.Set("payment_method_types[0]", in.Method)
+	form.Set("line_items[0][quantity]", "1")
+	form.Set("line_items[0][price_data][currency]", strings.ToLower(in.Currency))
+	form.Set("line_items[0][price_data][unit_amount]", strconv.FormatInt(in.AmountMinor, 10))
+	form.Set("line_items[0][price_data][product_data][name]", "AB Learning order "+in.OrderCode)
+	var out struct {
+		ID       string `json:"id"`
+		URL      string `json:"url"`
+		Livemode bool   `json:"livemode"`
+	}
+	if err := g.post(ctx, "/v1/checkout/sessions", form, "checkout-session-"+in.Reference, &out); err != nil {
+		return Prepared{}, err
+	}
+	if out.Livemode {
+		return Prepared{}, ErrLiveMode
+	}
+	if out.ID == "" || !strings.HasPrefix(out.URL, "https://") {
+		return Prepared{}, fmt.Errorf("stripe: checkout session response is missing id or url")
+	}
+	return Prepared{ProviderPaymentID: out.ID, CheckoutURL: out.URL}, nil
 }

@@ -54,6 +54,10 @@ MINOR=$(jq_ "round(d['amount']*100)")
 expect "starts pending" "$(jq_ "d['status']")" pending
 expect "sandbox flag" "$(jq_ "d['sandbox']")" True
 
+echo "hosted checkout return url..."
+expect "foreign return_url is refused" "$(call POST /checkout "$TOKEN" "{\"course_ids\":[$COURSE_B],\"return_url\":\"https://evil.example/#/orders/{order_id}\"}" -H "Idempotency-Key: evil-$RUN")" 422
+expect "allowed return_url is accepted" "$(call POST /checkout "$TOKEN" "{\"course_ids\":[$COURSE_B],\"return_url\":\"${RETURN_ORIGIN:-http://localhost:3000}/#/orders/{order_id}\"}" -H "Idempotency-Key: ret-$RUN")" 201
+
 echo "idempotency..."
 expect "same key + same request replays" "$(call POST /checkout "$TOKEN" "{\"course_ids\":[$COURSE_A],\"method\":\"card\"}" -H "Idempotency-Key: order-a-$RUN")" 201
 expect "replay returns the same order" "$(jq_ "d['order_id']")" "$OID"
