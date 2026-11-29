@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../../../core/config/api_config.dart';
 import '../../../../core/config/app_config.dart';
+import '../../../../core/network/api_exception.dart';
 import '../../../marketplace/presentation/providers/course_providers.dart';
 import '../providers/order_providers.dart';
 import '../../../enrollment/presentation/providers/enrollment_providers.dart';
@@ -41,27 +43,38 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         }
         return;
       }
-      final orders = ref.read(orderRepositoryProvider);
-      final orderId = await orders.createOrder(widget.courseId, amount);
-      final statusPath =
-          RoutePaths.orderStatus.replaceFirst(':orderId', orderId);
-      if (_method == PaymentMethod.mock) {
-        // DEV project only: the callable activates the enrollment server-side.
-        await orders.confirmMockPayment(orderId);
-      } else {
-        // Hosted Stripe Checkout; the signed webhook activates the enrollment.
-        const appUrl = String.fromEnvironment('WEB_APP_URL');
-        final returnUrl = kIsWeb
-            ? '${Uri.base.origin}${Uri.base.path}#$statusPath'
-            : '$appUrl/#$statusPath';
-        final checkoutUrl = await orders.startCheckout(orderId, returnUrl);
+      // Hosted payment page; the signed webhook activates the enrollment.
+      const appUrl = String.fromEnvironment('WEB_APP_URL');
+      final statusTemplate =
+          RoutePaths.orderStatus.replaceFirst(':orderId', '{order_id}');
+      final returnUrlTemplate = kIsWeb
+          ? '${Uri.base.origin}${Uri.base.path}#$statusTemplate'
+          : '$appUrl/#$statusTemplate';
+      final start = await ref.read(orderRepositoryProvider).startCourseCheckout(
+            courseId: widget.courseId,
+            expectedAmount: amount,
+            returnUrlTemplate: returnUrlTemplate,
+            // DEV Firebase only: the callable activates the enrollment server-side.
+            mockPayment: _method == PaymentMethod.mock,
+          );
+      final checkoutUrl = start.checkoutUrl;
+      if (checkoutUrl != null) {
         final launched = await launchUrl(Uri.parse(checkoutUrl),
             webOnlyWindowName: '_self');
         if (!launched) throw StateError('Could not open the payment page.');
         return;
       }
       if (mounted) {
-        context.go(statusPath);
+        context.go(
+            RoutePaths.orderStatus.replaceFirst(':orderId', start.orderId));
+      }
+    } on ApiException catch (e) {
+      if (mounted) {
+        final message = e.statusCode == 409
+            ? 'คุณลงทะเบียนคอร์สนี้แล้ว'
+            : 'ทำรายการไม่สำเร็จ กรุณาลองใหม่';
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(message)));
       }
     } catch (_) {
       if (mounted) {
@@ -109,8 +122,11 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                         value: PaymentMethod.card,
                         title: Text('บัตรเครดิต/เดบิต / PromptPay (Stripe)'),
                       ),
+                      // Client-side mock confirmation exists only on the
+                      // DEV Firebase project; the REST API trusts webhooks only.
                       if (ref.watch(appConfigProvider).environment ==
-                          AppEnvironment.dev)
+                              AppEnvironment.dev &&
+                          !ref.watch(useRestBackendProvider))
                         const RadioListTile<PaymentMethod>(
                           value: PaymentMethod.mock,
                           title: Text('Mock payment (DEV เท่านั้น)'),

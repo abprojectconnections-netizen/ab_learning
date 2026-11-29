@@ -242,7 +242,24 @@ class MockOrderRepository implements OrderRepository {
       _orders[orderId] = OrderModel(id: existing.id, courseId: existing.courseId, courseTitle: existing.courseTitle, amount: existing.amount, status: OrderStatus.paid, createdAt: existing.createdAt);
     }
   }
+  @override
+  Future<CheckoutStart> startCourseCheckout({
+    required String courseId,
+    required double expectedAmount,
+    required String returnUrlTemplate,
+    bool mockPayment = false,
+  }) async {
+    final orderId = await createOrder(courseId, expectedAmount);
+    if (mockPayment) {
+      await confirmMockPayment(orderId);
+      return CheckoutStart(orderId: orderId);
+    }
+    final url = await startCheckout(
+        orderId, returnUrlTemplate.replaceAll('{order_id}', orderId));
+    return CheckoutStart(orderId: orderId, checkoutUrl: url);
+  }
 }
+
 
 class MockProgressRepository implements ProgressRepository {
   final _completed = <String, Set<String>>{};

@@ -50,12 +50,14 @@ class ApiClient {
     String path, {
     Object? body,
     bool authenticated = true,
+    Map<String, String>? headers,
   }) {
     return _request(
       'POST',
       path,
       body: body,
       authenticated: authenticated,
+      extraHeaders: headers,
     );
   }
 
@@ -77,10 +79,12 @@ class ApiClient {
     String path, {
     Object? body,
     bool authenticated = true,
+    Map<String, String>? extraHeaders,
   }) async {
     final headers = <String, String>{
       'Accept': 'application/json',
       'Content-Type': 'application/json; charset=utf-8',
+      ...?extraHeaders,
     };
 
     if (authenticated) {
@@ -112,12 +116,14 @@ class ApiClient {
     String path, {
     Object? body,
     bool authenticated = true,
+    Map<String, String>? extraHeaders,
   }) async {
     var response = await _send(
       method,
       path,
       body: body,
       authenticated: authenticated,
+      extraHeaders: extraHeaders,
     );
 
     if (response.statusCode == 401 && authenticated) {
@@ -129,6 +135,7 @@ class ApiClient {
           path,
           body: body,
           authenticated: true,
+          extraHeaders: extraHeaders,
         );
       } else {
         onSessionExpired?.call();
