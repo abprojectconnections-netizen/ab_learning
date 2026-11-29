@@ -164,7 +164,7 @@ func TestStripeParseWebhookRejectsForgedStaleAndLive(t *testing.T) {
 
 type failingGateway struct{ SandboxGateway }
 
-func (failingGateway) Prepare(context.Context, PrepareInput) (Prepared, error) {
+func (*failingGateway) Prepare(context.Context, PrepareInput) (Prepared, error) {
 	return Prepared{}, errors.New("connection refused")
 }
 

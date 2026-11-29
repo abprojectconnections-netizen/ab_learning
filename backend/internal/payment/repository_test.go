@@ -311,7 +311,7 @@ func TestServiceCheckoutReturnsStripeClientSecret(t *testing.T) {
 func TestServiceCheckoutProviderFailureIsRetryable(t *testing.T) {
 	r, mock := newRepo(t)
 	expectSuccessfulCheckout(mock)
-	svc := NewService(r, failingGateway{*newGW(t)})
+	svc := NewService(r, &failingGateway{*newGW(t)})
 	if _, _, err := svc.Checkout(context.Background(), 1, idemKey, two); !errors.Is(err, ErrProviderUnavailable) {
 		t.Fatalf("got %v, want ErrProviderUnavailable", err)
 	}
