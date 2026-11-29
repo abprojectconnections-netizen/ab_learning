@@ -59,8 +59,24 @@ func (s *Service) Checkout(ctx context.Context, userID int64, key string, in Che
 	if err != nil {
 		return CheckoutResult{}, false, err
 	}
-	return s.repo.Checkout(ctx, userID, strings.TrimSpace(key), in, ref)
+	out, replayed, err := s.repo.Checkout(ctx, userID, strings.TrimSpace(key), in, ref)
+	if err != nil {
+		return out, replayed, err
+	}
+	prep, err := s.gw.Prepare(ctx, PrepareInput{
+		Reference: out.ProviderRef, OrderCode: out.OrderCode,
+		AmountMinor: cents(out.Amount), Currency: out.Currency, Method: in.Method,
+	})
+	if err != nil {
+		return CheckoutResult{}, false, fmt.Errorf("%w: %v", ErrProviderUnavailable, err)
+	}
+	out.Provider = s.gw.Name()
+	out.ClientSecret = prep.ClientSecret
+	return out, replayed, nil
 }
+
+// SignatureHeader is the header the configured gateway signs webhooks with.
+func (s *Service) SignatureHeader() string { return s.gw.SignatureHeaderName() }
 
 // HandleWebhook authenticates the delivery, then applies it exactly once.
 func (s *Service) HandleWebhook(ctx context.Context, body []byte, signature string) (Outcome, error) {

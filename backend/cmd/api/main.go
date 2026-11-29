@@ -91,11 +91,24 @@ func main() {
 	order.Register(mux, guard, order.NewRepository(db))
 	if cfg.PaymentWebhookSecret == "" {
 		log.Printf("payments: PAYMENT_WEBHOOK_SECRET not set; checkout and payment webhooks are disabled")
-	} else if gw, err := payment.NewSandboxGateway(cfg.PaymentMode, cfg.PaymentWebhookSecret); err != nil {
-		log.Fatalf("payments: %v", err)
 	} else {
+		var gw payment.Gateway
+		var err error
+		switch cfg.PaymentProvider {
+		case "stripe":
+			gw, err = payment.NewStripeGateway(cfg.PaymentMode, cfg.StripeSecretKey, cfg.PaymentWebhookSecret, cfg.StripeAPIBase)
+		default:
+			gw, err = payment.NewSandboxGateway(cfg.PaymentMode, cfg.PaymentWebhookSecret)
+		}
+		if err != nil {
+			log.Fatalf("payments: %v", err)
+		}
 		payment.Register(mux, guard, payment.NewService(payment.NewRepository(db), gw))
-		log.Printf("payments: SANDBOX mode (no real money moves)")
+		if gw.Name() == payment.StripeProvider {
+			log.Printf("payments: STRIPE TEST MODE (test keys only, no real money moves)")
+		} else {
+			log.Printf("payments: SANDBOX mode (no real money moves)")
+		}
 	}
 	courses.Register(mux, courses.NewService(courses.NewRepository(db)))
 	home.NewHandler(home.NewService(home.NewRepository(db))).RegisterRoutes(mux, protected)

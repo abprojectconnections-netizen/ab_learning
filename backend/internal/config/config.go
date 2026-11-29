@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"strconv"
+	"strings"
 )
 
 type Config struct {
@@ -24,6 +25,10 @@ type Config struct {
 	// and a separate gateway implementation.
 	PaymentMode          string
 	PaymentWebhookSecret string
+	// PaymentProvider is "sandbox" (built-in simulator) or "stripe" (test mode).
+	PaymentProvider string
+	StripeSecretKey string
+	StripeAPIBase   string
 }
 
 func Load() Config {
@@ -48,6 +53,9 @@ func Load() Config {
 		RateLimitWindowSec:   getInt("RATE_LIMIT_WINDOW_SECONDS", 60),
 		PaymentMode:          get("PAYMENT_MODE", "sandbox"),
 		PaymentWebhookSecret: os.Getenv("PAYMENT_WEBHOOK_SECRET"),
+		PaymentProvider:      get("PAYMENT_PROVIDER", "sandbox"),
+		StripeSecretKey:      os.Getenv("STRIPE_SECRET_KEY"),
+		StripeAPIBase:        os.Getenv("STRIPE_API_BASE"),
 	}
 	if c.JWTSecret == "" {
 		if c.Env == "production" || c.Env == "staging" {
@@ -71,6 +79,18 @@ func (c Config) Validate() error {
 	}
 	if c.PaymentMode != "sandbox" {
 		return fmt.Errorf("PAYMENT_MODE must be \"sandbox\": live payments are not enabled")
+	}
+	switch c.PaymentProvider {
+	case "", "sandbox":
+	case "stripe":
+		if c.StripeSecretKey == "" {
+			return fmt.Errorf("STRIPE_SECRET_KEY must be set when PAYMENT_PROVIDER=stripe")
+		}
+		if !(strings.HasPrefix(c.StripeSecretKey, "sk_test_") || strings.HasPrefix(c.StripeSecretKey, "rk_test_")) {
+			return fmt.Errorf("STRIPE_SECRET_KEY must be a Stripe TEST key (sk_test_/rk_test_): live keys are not allowed")
+		}
+	default:
+		return fmt.Errorf("PAYMENT_PROVIDER must be \"sandbox\" or \"stripe\"")
 	}
 	if c.Env != "staging" && c.Env != "production" {
 		return nil

@@ -51,3 +51,22 @@ go vet ./...
 
 Role access is checked by the API middleware and domain handlers. The API
 does not treat hidden Flutter navigation as an authorization boundary.
+
+## Payments (test mode only)
+
+Payments never move real money. `PAYMENT_MODE` must be `sandbox` in every
+environment, and the API refuses to start otherwise.
+
+| `PAYMENT_PROVIDER` | What it does |
+|---|---|
+| `sandbox` (default) | Built-in simulator. Drive it with signed test webhooks (`scripts/payment-flow.sh`). |
+| `stripe` | Stripe **test mode**. `STRIPE_SECRET_KEY` must start with `sk_test_` or `rk_test_`; live keys are refused. |
+
+Stripe test mode locally:
+
+1. In the Stripe Dashboard (test mode) copy the test secret key into `.env` as `STRIPE_SECRET_KEY`, and set `PAYMENT_PROVIDER=stripe`.
+2. Run `stripe listen --forward-to localhost:8080/api/v1/webhooks/payments` and put the printed `whsec_...` into `PAYMENT_WEBHOOK_SECRET`.
+3. `POST /api/v1/checkout` returns `client_secret`; the app confirms the PaymentIntent with Stripe's SDK, and `payment_intent.succeeded` enrolls the learner.
+4. Test with Stripe test cards (e.g. `4242 4242 4242 4242`) or `stripe trigger payment_intent.succeeded`.
+
+Admin refunds currently update the database only; they do not yet call Stripe's refund API.

@@ -32,6 +32,9 @@ func Register(mux *http.ServeMux, guard middleware.Guard, svc *Service) {
 			httpx.Error(w, http.StatusConflict, err.Error())
 		case errors.Is(err, ErrFreeOrder):
 			httpx.Error(w, http.StatusUnprocessableEntity, err.Error())
+		case errors.Is(err, ErrProviderUnavailable):
+			log.Printf("checkout: %v", err)
+			httpx.Error(w, http.StatusBadGateway, ErrProviderUnavailable.Error())
 		case err != nil:
 			log.Printf("checkout: %v", err)
 			httpx.Error(w, http.StatusInternalServerError, "internal error")
@@ -49,7 +52,7 @@ func Register(mux *http.ServeMux, guard middleware.Guard, svc *Service) {
 			httpx.Error(w, http.StatusRequestEntityTooLarge, "body too large")
 			return
 		}
-		outcome, err := svc.HandleWebhook(r.Context(), body, r.Header.Get(SignatureHeader))
+		outcome, err := svc.HandleWebhook(r.Context(), body, r.Header.Get(svc.SignatureHeader()))
 		switch {
 		case errors.Is(err, ErrInvalidSignature):
 			httpx.Error(w, http.StatusBadRequest, "invalid signature")

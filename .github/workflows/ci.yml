@@ -194,6 +194,11 @@ jobs:
           if PAYMENT_MODE=live PORT=8086 ./bin/api > api-live.log 2>&1; then
             echo "API started with PAYMENT_MODE=live" >&2; exit 1
           fi
+          # A Stripe live key must make the API refuse to start.
+          if PAYMENT_PROVIDER=stripe STRIPE_SECRET_KEY=sk_live_not_allowed PORT=8087 ./bin/api > api-stripe-live.log 2>&1; then
+            echo "API started with a Stripe live key" >&2; exit 1
+          fi
+          grep -q "TEST key" api-stripe-live.log
       - name: Seed refuses staging and remote hosts
         run: |
           if APP_ENV=staging JWT_SECRET="$(openssl rand -hex 32)" CORS_ALLOW_ORIGIN=https://example.test ./bin/seed; then
