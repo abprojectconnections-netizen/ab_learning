@@ -100,15 +100,14 @@ func TestStripePrepareCreatesPaymentIntent(t *testing.T) {
 }
 
 func TestStripePrepareErrors(t *testing.T) {
-	cases := map[string]fakeStripe{
+	cases := map[string]*fakeStripe{
 		"stripe error":       {status: 402, body: `{"error":{"type":"card_error","message":"declined"}}`},
 		"not json":           {status: 500, body: `<html>`},
 		"missing secret":     {status: 200, body: `{"id":"pi_1"}`},
 		"live-mode response": {status: 200, body: `{"id":"pi_1","client_secret":"s","livemode":true}`},
 	}
 	for name, c := range cases {
-		c := c
-		g := stripeGW(t, &c)
+		g := stripeGW(t, c)
 		if _, err := g.Prepare(context.Background(), PrepareInput{Reference: "r", AmountMinor: 1000, Currency: "THB", Method: "card"}); err == nil {
 			t.Errorf("%s: want error", name)
 		}
