@@ -40,7 +40,7 @@ class RestCertificateRepository implements CertificateRepository {
       return null;
     }
     try {
-      final res = await _api.get('/api/v1/certificates/verify/$trimmed',
+      final res = await _api.get('/api/v1/certificate-verifications/$trimmed',
           authenticated: false);
       final c = jsonDecode(res.body) as Map<String, dynamic>;
       return CertificateModel(

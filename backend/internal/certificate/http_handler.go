@@ -25,7 +25,7 @@ func (h *HTTPHandler) RegisterRoutes(mux *http.ServeMux, protected func(http.Han
 	mux.Handle("GET /api/v1/certificates", protected(http.HandlerFunc(h.list)))
 	mux.Handle("GET /api/v1/certificates/{id}/download", protected(http.HandlerFunc(h.download)))
 	// Public: anyone holding a certificate code can confirm it is genuine.
-	mux.HandleFunc("GET /api/v1/certificates/verify/{code}", h.verify)
+	mux.HandleFunc("GET /api/v1/certificate-verifications/{code}", h.verify)
 }
 
 func (h *HTTPHandler) list(w http.ResponseWriter, r *http.Request) {

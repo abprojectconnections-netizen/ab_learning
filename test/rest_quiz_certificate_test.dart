@@ -145,7 +145,7 @@ void main() {
             'issued_at': '2026-11-30T08:00:00Z',
           }));
       final v = await RestCertificateRepository(api).verifyByCode(' ab-1234 ');
-      expect(log.single.url.path, '/api/v1/certificates/verify/AB-1234');
+      expect(log.single.url.path, '/api/v1/certificate-verifications/AB-1234');
       expect(log.single.headers.containsKey('Authorization'), isFalse);
       expect(v!.learnerName, 'Ada Lee');
     });

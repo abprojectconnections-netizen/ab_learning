@@ -99,7 +99,7 @@ func TestVerifyHandlerRejectsMalformedCodesWithoutQuery(t *testing.T) {
 	NewHTTPHandler(NewSQLRepository(db)).RegisterRoutes(mux, func(h http.Handler) http.Handler { return h })
 	for _, code := range []string{"a%20b", "AB_1", strings.Repeat("A", 41), "%27%20OR%201%3D1"} {
 		rec := httptest.NewRecorder()
-		mux.ServeHTTP(rec, httptest.NewRequest("GET", "/api/v1/certificates/verify/"+code, nil))
+		mux.ServeHTTP(rec, httptest.NewRequest("GET", "/api/v1/certificate-verifications/"+code, nil))
 		if rec.Code != http.StatusNotFound {
 			t.Errorf("%q: status %d, want 404", code, rec.Code)
 		}
