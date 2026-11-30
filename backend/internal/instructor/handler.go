@@ -25,6 +25,8 @@ func Register(mux *http.ServeMux, guard middleware.Guard, svc *Service, up Uploa
 	mux.Handle("PUT /api/v1/instructor/courses/{id}", inst(h.updateCourse))
 	mux.Handle("DELETE /api/v1/instructor/courses/{id}", inst(h.deleteCourse))
 	mux.Handle("POST /api/v1/instructor/courses/{id}/submit", inst(h.submit))
+	mux.Handle("GET /api/v1/instructor/courses/{id}/quiz", inst(h.getQuiz))
+	mux.Handle("PUT /api/v1/instructor/courses/{id}/quiz", inst(h.saveQuiz))
 
 	mux.Handle("POST /api/v1/course-sections", inst(h.createSection))
 	mux.Handle("PUT /api/v1/course-sections/{id}", inst(h.updateSection))

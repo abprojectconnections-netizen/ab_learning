@@ -57,14 +57,59 @@ class RestQuizRepository implements QuizRepository {
     );
   }
 
+  /// Instructor: the course quiz with its answer key (owner only).
   @override
-  Future<QuizDraft?> loadForEditing(String courseId) => throw UnsupportedError(
-      'Quiz editing is not available with the REST backend yet.');
+  Future<QuizDraft?> loadForEditing(String courseId) async {
+    final id = _numeric(courseId, 'courseId');
+    final Map<String, dynamic> q;
+    try {
+      q = jsonDecode((await _api.get('/api/v1/instructor/courses/$id/quiz')).body)
+          as Map<String, dynamic>;
+    } on ApiException catch (e) {
+      if (e.statusCode == 404) return null;
+      rethrow;
+    }
+    final lesson = q['lesson_id'];
+    return QuizDraft(
+      id: '${q['id']}',
+      lectureId: lesson == null ? '' : '$lesson',
+      title: '${q['title'] ?? ''}',
+      passThresholdPercent: ((q['pass_score_pct'] as num?) ?? 70).round(),
+      questions: [
+        for (final item in (q['questions'] as List? ?? const [])
+            .whereType<Map<String, dynamic>>())
+          QuestionDraft(
+            text: '${item['question'] ?? ''}',
+            options: [
+              for (final o in (item['options'] as List? ?? const [])) '$o',
+            ],
+            correctIndex: (item['correct_index'] as num?)?.toInt() ?? 0,
+          ),
+      ],
+    );
+  }
 
+  /// Instructor: creates or replaces the course quiz; the server validates it
+  /// and only allows changes while the course is a draft or was rejected.
   @override
-  Future<String> saveQuiz(String courseId, QuizDraft draft) =>
-      throw UnsupportedError(
-          'Quiz editing is not available with the REST backend yet.');
+  Future<String> saveQuiz(String courseId, QuizDraft draft) async {
+    final id = _numeric(courseId, 'courseId');
+    final lesson = int.tryParse(draft.lectureId);
+    final res = await _api.put('/api/v1/instructor/courses/$id/quiz', body: {
+      'lesson_id': lesson,
+      'title': draft.title,
+      'pass_score_pct': draft.passThresholdPercent,
+      'questions': [
+        for (final q in draft.questions)
+          {
+            'question': q.text,
+            'options': q.options,
+            'correct_index': q.correctIndex,
+          },
+      ],
+    });
+    return '${(jsonDecode(res.body) as Map<String, dynamic>)['id']}';
+  }
 
   QuizModel _quiz(Map<String, dynamic> q) {
     final id = '${q['id']}';

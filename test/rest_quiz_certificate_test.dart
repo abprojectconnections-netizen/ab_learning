@@ -4,6 +4,7 @@ import 'package:ab_learning/core/network/api_client.dart';
 import 'package:ab_learning/core/network/api_exception.dart';
 import 'package:ab_learning/features/certificate/data/rest_certificate_repository.dart';
 import 'package:ab_learning/features/quiz/data/rest_quiz_repository.dart';
+import 'package:ab_learning/features/quiz/domain/quiz_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -106,10 +107,54 @@ void main() {
       expect(log.where((r) => r.method == 'POST'), isEmpty);
     });
 
-    test('quiz editing is reported as unavailable', () {
-      final (api, _) = client((r) async => json({}));
-      expect(() => RestQuizRepository(api).loadForEditing('3'),
-          throwsUnsupportedError);
+    test('instructor loads the quiz with its answer key', () async {
+      final (api, log) = client((r) async => json({
+            'id': 5,
+            'lesson_id': 12,
+            'title': 'Final quiz',
+            'pass_score_pct': 80,
+            'questions': [
+              {'question': '1+1?', 'options': ['1', '2'], 'correct_index': 1},
+            ],
+          }));
+      final draft = await RestQuizRepository(api).loadForEditing('3');
+      expect(log.single.url.path, '/api/v1/instructor/courses/3/quiz');
+      expect(draft!.id, '5');
+      expect(draft.lectureId, '12');
+      expect(draft.passThresholdPercent, 80);
+      expect(draft.questions.single.correctIndex, 1);
+    });
+
+    test('a course without a quiz has nothing to edit', () async {
+      final (api, _) = client((r) async => json({'error': 'not found'}, 404));
+      expect(await RestQuizRepository(api).loadForEditing('3'), isNull);
+    });
+
+    test('instructor saves the quiz with PUT', () async {
+      final (api, log) = client((r) async => json({'id': 5}));
+      final id = await RestQuizRepository(api).saveQuiz(
+        '3',
+        const QuizDraft(
+          lectureId: '',
+          title: 'Final quiz',
+          passThresholdPercent: 70,
+          questions: [
+            QuestionDraft(text: '1+1?', options: ['1', '2'], correctIndex: 1),
+          ],
+        ),
+      );
+      expect(id, '5');
+      final r = log.single;
+      expect(r.method, 'PUT');
+      expect(r.url.path, '/api/v1/instructor/courses/3/quiz');
+      expect(jsonDecode(r.body), {
+        'lesson_id': null,
+        'title': 'Final quiz',
+        'pass_score_pct': 70,
+        'questions': [
+          {'question': '1+1?', 'options': ['1', '2'], 'correct_index': 1},
+        ],
+      });
     });
   });
 
