@@ -27,7 +27,10 @@ http.Response json(Object body, [int status = 200]) => http.Response(
       tokenStorage: FakeTokenStorage()..access = 'tok',
       client: MockClient((r) async {
         log.add(r);
-        bodies.add(r.body);
+        // Multipart bodies are binary; only JSON bodies are recorded as text.
+        bodies.add((r.headers['content-type'] ?? '').startsWith('multipart/')
+            ? ''
+            : r.body);
         return handler(r);
       }),
     ),
