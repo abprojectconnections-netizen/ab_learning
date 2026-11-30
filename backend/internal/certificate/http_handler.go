@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/ablearning/api/internal/platform"
 	"github.com/go-pdf/fpdf"
@@ -23,6 +24,8 @@ func NewHTTPHandler(repository *SQLRepository) *HTTPHandler {
 func (h *HTTPHandler) RegisterRoutes(mux *http.ServeMux, protected func(http.Handler) http.Handler) {
 	mux.Handle("GET /api/v1/certificates", protected(http.HandlerFunc(h.list)))
 	mux.Handle("GET /api/v1/certificates/{id}/download", protected(http.HandlerFunc(h.download)))
+	// Public: anyone holding a certificate code can confirm it is genuine.
+	mux.HandleFunc("GET /api/v1/certificates/verify/{code}", h.verify)
 }
 
 func (h *HTTPHandler) list(w http.ResponseWriter, r *http.Request) {
@@ -105,4 +108,22 @@ func printableASCII(value string) string {
 		}
 	}
 	return string(result)
+}
+
+func (h *HTTPHandler) verify(w http.ResponseWriter, r *http.Request) {
+	code := strings.ToUpper(strings.TrimSpace(r.PathValue("code")))
+	if code == "" || len(code) > 40 || strings.Trim(code, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-") != "" {
+		platform.WriteError(w, platform.ErrNotFound("Certificate could not be found."))
+		return
+	}
+	v, err := h.repository.VerifyByCode(r.Context(), code)
+	if errors.Is(err, sql.ErrNoRows) {
+		platform.WriteError(w, platform.ErrNotFound("Certificate could not be found."))
+		return
+	}
+	if err != nil {
+		platform.WriteError(w, err)
+		return
+	}
+	platform.WriteJSON(w, http.StatusOK, v)
 }
