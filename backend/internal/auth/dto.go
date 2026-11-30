@@ -19,6 +19,9 @@ type RegisterRequest struct {
 type UpdateProfileRequest struct {
 	FirstName string `json:"first_name"`
 	LastName  string `json:"last_name"`
+	// Optional: omitted fields keep their current value.
+	Bio       *string `json:"bio"`
+	AvatarURL *string `json:"avatar_url"`
 }
 
 type UserResponse struct {
@@ -28,6 +31,7 @@ type UserResponse struct {
 	FirstName          string  `json:"first_name"`
 	LastName           string  `json:"last_name"`
 	AvatarURL          *string `json:"avatar_url"`
+	Bio                string  `json:"bio"`
 	InstructorVerified bool    `json:"instructor_verified"`
 }
 
@@ -43,6 +47,7 @@ func toUserResponse(u User) UserResponse {
 		ID: u.ID, Email: u.Email, Role: u.Role,
 		FirstName: u.FirstName, LastName: u.LastName,
 		AvatarURL:          &avatarURL,
+		Bio:                u.Bio,
 		InstructorVerified: u.InstructorVerified,
 	}
 }

@@ -84,6 +84,12 @@ expect "learner cannot reconcile" "$(call GET /admin/payments/reconciliation "$L
 expect "admin reconciles" "$(call GET /admin/payments/reconciliation "$ADM")" 200
 expect "report has an issues list" "$(jq_ "isinstance(d['issues'], list) and d['total'] == len(d['issues'])")" True
 
+echo "profile..."
+expect "bio can be updated" "$(call PUT /me "$L1" '{"first_name":"Demo","last_name":"Learner","bio":"I like Go"}')" 200
+expect "bio is returned" "$(jq_ "d['bio']")" "I like Go"
+expect "external avatar url is refused" "$(call PUT /me "$L1" '{"first_name":"Demo","last_name":"Learner","avatar_url":"https://evil.example/a.png"}')" 422
+expect "avatar upload needs a file" "$(call POST /me/avatar "$L1")" 400
+
 echo "public curriculum..."
 expect "curriculum is public" "$(call GET /courses/$COURSE_A/curriculum)" 200
 expect "paid lessons do not leak video urls" "$(jq_ "all(l['is_preview'] or not l['video_url'] for s in d for l in s['lessons'])")" True

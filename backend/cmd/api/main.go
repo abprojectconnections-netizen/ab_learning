@@ -120,6 +120,24 @@ func main() {
 	instructor.Register(mux, guard, instructor.NewService(instructor.NewRepository(db)), instructor.Uploader{
 		Dir: cfg.UploadDir, MaxVideo: cfg.MaxVideoMB << 20, MaxImage: 5 << 20,
 	})
+
+	// Any signed-in user can upload their own avatar (images only, 5 MB).
+	avatarUploader := instructor.Uploader{Dir: cfg.UploadDir, MaxImage: 5 << 20}
+	mux.Handle("POST /api/v1/me/avatar", guard.Require(func(w http.ResponseWriter, r *http.Request) {
+		p, _ := middleware.PrincipalFrom(r.Context())
+		res, status, err := avatarUploader.Save(w, r, "image")
+		if err != nil {
+			httpx.Error(w, status, err.Error())
+			return
+		}
+		u, err := authSvc.SetAvatar(p.UserID, res.URL)
+		if err != nil {
+			log.Printf("avatar: %v", err)
+			httpx.Error(w, http.StatusInternalServerError, "internal error")
+			return
+		}
+		httpx.JSON(w, http.StatusOK, map[string]any{"avatar_url": u.AvatarURL})
+	}))
 	adminSvc := admin.NewService(admin.NewRepository(db))
 	if refunder, ok := paymentGateway.(admin.ProviderRefunder); ok {
 		adminSvc.WithRefunder(refunder)

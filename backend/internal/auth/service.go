@@ -3,6 +3,7 @@ package auth
 import (
 	"errors"
 	"net/mail"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -131,7 +132,34 @@ func (s *Service) UpdateMe(id int64, req UpdateProfileRequest) (User, error) {
 	if utf8.RuneCountInString(first) > 100 || utf8.RuneCountInString(last) > 100 {
 		return User{}, errors.Join(ErrValidation, errors.New("first_name and last_name must be at most 100 characters"))
 	}
-	if err := s.repo.UpdateProfileName(id, first, last); err != nil {
+	if req.Bio != nil {
+		b := strings.TrimSpace(*req.Bio)
+		if utf8.RuneCountInString(b) > 2000 {
+			return User{}, errors.Join(ErrValidation, errors.New("bio must be at most 2000 characters"))
+		}
+		req.Bio = &b
+	}
+	if req.AvatarURL != nil && !ValidAvatarURL(*req.AvatarURL) {
+		return User{}, errors.Join(ErrValidation, errors.New("avatar_url must be an uploaded image (/uploads/images/...) or empty"))
+	}
+	if err := s.repo.UpdateProfile(id, first, last, req.Bio, req.AvatarURL); err != nil {
+		return User{}, err
+	}
+	return s.Me(id)
+}
+
+var avatarPath = regexp.MustCompile(`^/uploads/images/[A-Za-z0-9_-]+\.(png|jpg|jpeg|gif|webp)$`)
+
+// ValidAvatarURL accepts only images uploaded through this API (or "" to clear),
+// so a profile can never point at an arbitrary external or script URL.
+func ValidAvatarURL(u string) bool { return u == "" || avatarPath.MatchString(u) }
+
+// SetAvatar stores the URL of an avatar the API has just uploaded.
+func (s *Service) SetAvatar(id int64, url string) (User, error) {
+	if !ValidAvatarURL(url) || url == "" {
+		return User{}, errors.Join(ErrValidation, errors.New("invalid avatar"))
+	}
+	if err := s.repo.SetAvatar(id, url); err != nil {
 		return User{}, err
 	}
 	return s.Me(id)

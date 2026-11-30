@@ -74,6 +74,38 @@ class ApiClient {
     );
   }
 
+  /// Uploads one file as multipart/form-data in the field "file". The server
+  /// checks the real type of the content, so no content type is sent.
+  Future<http.Response> postFile(
+    String path, {
+    required List<int> bytes,
+    required String filename,
+  }) async {
+    Future<http.Response> send() async {
+      final request = http.MultipartRequest('POST', _uri(path));
+      request.headers['Accept'] = 'application/json';
+      final token = await _tokenStorage.readAccessToken();
+      if (token != null && token.isNotEmpty) {
+        request.headers['Authorization'] = 'Bearer $token';
+      }
+      request.files
+          .add(http.MultipartFile.fromBytes('file', bytes, filename: filename));
+      final streamed = await _client.send(request).timeout(timeout);
+      return http.Response.fromStream(streamed).timeout(timeout);
+    }
+
+    var response = await send();
+    if (response.statusCode == 401) {
+      if (await _refreshAccessToken()) {
+        response = await send();
+      } else {
+        onSessionExpired?.call();
+      }
+    }
+    _checkResponse(response);
+    return response;
+  }
+
   Future<http.Response> _send(
     String method,
     String path, {
