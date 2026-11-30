@@ -93,4 +93,20 @@ class FirebaseOrderRepository implements OrderRepository {
         .httpsCallable('confirmMockPayment')
         .call({'transactionId': orderId});
   }
+  @override
+  Future<CheckoutStart> startCourseCheckout({
+    required String courseId,
+    required double expectedAmount,
+    required String returnUrlTemplate,
+    bool mockPayment = false,
+  }) async {
+    final orderId = await createOrder(courseId, expectedAmount);
+    if (mockPayment) {
+      await confirmMockPayment(orderId);
+      return CheckoutStart(orderId: orderId);
+    }
+    final url = await startCheckout(
+        orderId, returnUrlTemplate.replaceAll('{order_id}', orderId));
+    return CheckoutStart(orderId: orderId, checkoutUrl: url);
+  }
 }
