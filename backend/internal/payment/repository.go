@@ -32,6 +32,10 @@ const (
 type CheckoutInput struct {
 	CourseIDs []int64 `json:"course_ids"`
 	Method    string  `json:"method"`
+	// ReturnURL (optional) asks for a hosted payment page that sends the
+	// user back here. "{order_id}" is replaced with the new order's id. Its
+	// origin must be one of the configured allowed return origins.
+	ReturnURL string `json:"return_url"`
 }
 
 // CheckoutResult is returned to the client (and replayed for the same key).
@@ -48,6 +52,9 @@ type CheckoutResult struct {
 	// ClientSecret lets the app confirm a Stripe PaymentIntent. It is never
 	// stored: replays fetch it again from the provider.
 	ClientSecret string `json:"client_secret,omitempty"`
+	// CheckoutURL is the hosted payment page (Stripe Checkout) when a
+	// return_url was given. Like ClientSecret it is fetched again on replay.
+	CheckoutURL string `json:"checkout_url,omitempty"`
 }
 
 // Outcome describes what a webhook delivery did.
@@ -78,7 +85,10 @@ func hashHex(s string) string {
 func requestHash(in CheckoutInput) string {
 	ids := append([]int64(nil), in.CourseIDs...)
 	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
-	return hashHex(fmt.Sprint(ids, "|", in.Method))
+	if in.ReturnURL == "" {
+		return hashHex(fmt.Sprint(ids, "|", in.Method))
+	}
+	return hashHex(fmt.Sprint(ids, "|", in.Method, "|", in.ReturnURL))
 }
 
 func cents(v float64) int64 { return int64(math.Round(v * 100)) }

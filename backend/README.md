@@ -66,7 +66,7 @@ Stripe test mode locally:
 
 1. In the Stripe Dashboard (test mode) copy the test secret key into `.env` as `STRIPE_SECRET_KEY`, and set `PAYMENT_PROVIDER=stripe`.
 2. Run `stripe listen --forward-to localhost:8080/api/v1/webhooks/payments` and put the printed `whsec_...` into `PAYMENT_WEBHOOK_SECRET`.
-3. `POST /api/v1/checkout` returns `client_secret`; the app confirms the PaymentIntent with Stripe's SDK, and `payment_intent.succeeded` enrolls the learner.
+3. `POST /api/v1/checkout` with `return_url` (e.g. `https://app.example/#/orders/{order_id}`) returns `checkout_url`, a hosted Stripe Checkout page; without it, it returns a PaymentIntent `client_secret`. `return_url` must use an origin from `CHECKOUT_RETURN_ORIGINS` (default `CORS_ALLOW_ORIGIN`). `payment_intent.succeeded` enrolls the learner.
 4. Test with Stripe test cards (e.g. `4242 4242 4242 4242`) or `stripe trigger payment_intent.succeeded`.
 
 With `PAYMENT_PROVIDER=stripe`, `POST /api/v1/admin/payments/{id}/refund` refunds through Stripe (test mode) first and records the refund only if Stripe accepted it; a failure returns 502 and records nothing. With the sandbox provider, refunds are recorded in the database only.

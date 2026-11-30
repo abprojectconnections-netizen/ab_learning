@@ -316,3 +316,31 @@ func TestServiceCheckoutProviderFailureIsRetryable(t *testing.T) {
 		t.Fatalf("got %v, want ErrProviderUnavailable", err)
 	}
 }
+
+func TestServiceCheckoutSessionReturnURLGetsOrderID(t *testing.T) {
+	f := &fakeStripe{status: 200, body: `{"id":"cs_9","url":"https://checkout.stripe.com/c/pay/cs_9","livemode":false}`}
+	r, mock := newRepo(t)
+	in := CheckoutInput{CourseIDs: []int64{10, 11}, Method: "card", ReturnURL: "https://app.example.test/#/orders/{order_id}"}
+	expectIdempotencyInsert(mock, in, 1)
+	mock.ExpectQuery("FROM courses WHERE status = 'published'").
+		WillReturnRows(courseRows([3]float64{10, 500, 400}, [3]float64{11, 300, 300}))
+	mock.ExpectQuery("SELECT COUNT").WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(0))
+	mock.ExpectExec("INSERT INTO orders").WillReturnResult(sqlmock.NewResult(50, 1))
+	mock.ExpectExec("INSERT INTO order_items").WillReturnResult(sqlmock.NewResult(1, 1))
+	mock.ExpectExec("INSERT INTO order_items").WillReturnResult(sqlmock.NewResult(2, 1))
+	mock.ExpectExec("INSERT INTO payments").WillReturnResult(sqlmock.NewResult(60, 1))
+	mock.ExpectExec("UPDATE idempotency_keys SET response_status").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectCommit()
+
+	svc := NewService(r, stripeGW(t, f)).WithReturnOrigins([]string{"https://app.example.test"})
+	out, _, err := svc.Checkout(context.Background(), 1, idemKey, in)
+	if err != nil {
+		t.Fatalf("Checkout: %v", err)
+	}
+	if out.CheckoutURL != "https://checkout.stripe.com/c/pay/cs_9" {
+		t.Fatalf("result: %+v", out)
+	}
+	if got := f.forms[0].Get("success_url"); got != "https://app.example.test/#/orders/50" {
+		t.Fatalf("success_url = %q", got)
+	}
+}

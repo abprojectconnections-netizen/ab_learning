@@ -215,3 +215,59 @@ func TestStripeRefundPaymentErrors(t *testing.T) {
 		t.Error("zero amount must be refused")
 	}
 }
+
+func TestStripePrepareCheckoutSession(t *testing.T) {
+	f := &fakeStripe{status: 200, body: `{"id":"cs_test_1","url":"https://checkout.stripe.com/c/pay/cs_test_1","livemode":false}`}
+	g := stripeGW(t, f)
+	p, err := g.Prepare(context.Background(), PrepareInput{Reference: "abp_ref", OrderCode: "ORD-1", AmountMinor: 70000,
+		Currency: "THB", Method: "card", ReturnURL: "https://app.example.test/#/orders/50"})
+	if err != nil {
+		t.Fatalf("Prepare: %v", err)
+	}
+	if p.CheckoutURL != "https://checkout.stripe.com/c/pay/cs_test_1" || p.ClientSecret != "" {
+		t.Fatalf("prepared: %+v", p)
+	}
+	r, form := f.requests[0], f.forms[0]
+	if r.URL.Path != "/v1/checkout/sessions" || r.Header.Get("Idempotency-Key") != "checkout-session-abp_ref" {
+		t.Fatalf("request: %s %v", r.URL.Path, r.Header)
+	}
+	for k, v := range map[string]string{
+		"mode": "payment", "success_url": "https://app.example.test/#/orders/50", "cancel_url": "https://app.example.test/#/orders/50",
+		"payment_intent_data[metadata][reference]": "abp_ref", "line_items[0][price_data][unit_amount]": "70000",
+		"line_items[0][price_data][currency]": "thb", "payment_method_types[0]": "card", "client_reference_id": "abp_ref",
+	} {
+		if form.Get(k) != v {
+			t.Errorf("form %s = %q, want %q", k, form.Get(k), v)
+		}
+	}
+	for name, body := range map[string]string{
+		"live":   `{"id":"cs_1","url":"https://checkout.stripe.com/x","livemode":true}`,
+		"no url": `{"id":"cs_1"}`,
+		"http":   `{"id":"cs_1","url":"http://evil.test/x"}`,
+	} {
+		g := stripeGW(t, &fakeStripe{status: 200, body: body})
+		if _, err := g.Prepare(context.Background(), PrepareInput{Reference: "r", AmountMinor: 1, Currency: "THB", Method: "card", ReturnURL: "https://a.test/"}); err == nil {
+			t.Errorf("%s: want error", name)
+		}
+	}
+}
+
+func TestValidateReturnURL(t *testing.T) {
+	s := NewService(nil, nil).WithReturnOrigins([]string{"https://app.example.test", " http://localhost:56901/ ", "*"})
+	for _, ok := range []string{"", "https://app.example.test/#/orders/{order_id}", "http://localhost:56901/#/orders/{order_id}"} {
+		if err := s.validateReturnURL(ok); err != nil {
+			t.Errorf("%q: %v", ok, err)
+		}
+	}
+	for _, bad := range []string{
+		"https://evil.test/#/orders/1", "javascript:alert(1)", "/relative", "https://app.example.test.evil.test/",
+		"https://user@app.example.test/", "ftp://app.example.test/", "http://app.example.test/", "https://" + strings.Repeat("a", 1000),
+	} {
+		if err := s.validateReturnURL(bad); !errors.Is(err, ErrValidation) {
+			t.Errorf("%q: got %v, want ErrValidation", bad, err)
+		}
+	}
+	if err := NewService(nil, nil).validateReturnURL("https://app.example.test/"); !errors.Is(err, ErrValidation) {
+		t.Error("with no allowed origins every return_url is refused")
+	}
+}

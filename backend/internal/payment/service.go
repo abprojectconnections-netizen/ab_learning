@@ -3,6 +3,8 @@ package payment
 import (
 	"context"
 	"fmt"
+	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -12,9 +14,40 @@ const maxCoursesPerOrder = 20
 var allowedMethods = map[string]bool{"card": true, "promptpay": true}
 
 type Service struct {
-	repo *Repository
-	gw   Gateway
-	now  func() time.Time
+	repo          *Repository
+	gw            Gateway
+	now           func() time.Time
+	returnOrigins map[string]bool
+}
+
+// WithReturnOrigins sets the origins (scheme://host[:port]) a return_url may
+// point to. Without any, return_url is refused, so the hosted payment page can
+// never be used as an open redirect.
+func (s *Service) WithReturnOrigins(origins []string) *Service {
+	s.returnOrigins = map[string]bool{}
+	for _, o := range origins {
+		if o = strings.TrimRight(strings.TrimSpace(o), "/"); o != "" && o != "*" {
+			s.returnOrigins[o] = true
+		}
+	}
+	return s
+}
+
+func (s *Service) validateReturnURL(raw string) error {
+	if raw == "" {
+		return nil
+	}
+	if len(raw) > 1000 {
+		return invalid("return_url is too long")
+	}
+	u, err := url.Parse(strings.ReplaceAll(raw, "{order_id}", "0"))
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil {
+		return invalid("return_url must be an absolute http(s) URL")
+	}
+	if !s.returnOrigins[u.Scheme+"://"+u.Host] {
+		return invalid("return_url origin is not allowed")
+	}
+	return nil
 }
 
 func NewService(repo *Repository, gw Gateway) *Service {
@@ -55,6 +88,9 @@ func (s *Service) Checkout(ctx context.Context, userID int64, key string, in Che
 	if err := ValidateCheckout(key, &in); err != nil {
 		return CheckoutResult{}, false, err
 	}
+	if err := s.validateReturnURL(in.ReturnURL); err != nil {
+		return CheckoutResult{}, false, err
+	}
 	ref, err := s.gw.NewReference()
 	if err != nil {
 		return CheckoutResult{}, false, err
@@ -66,12 +102,14 @@ func (s *Service) Checkout(ctx context.Context, userID int64, key string, in Che
 	prep, err := s.gw.Prepare(ctx, PrepareInput{
 		Reference: out.ProviderRef, OrderCode: out.OrderCode,
 		AmountMinor: cents(out.Amount), Currency: out.Currency, Method: in.Method,
+		ReturnURL: strings.ReplaceAll(in.ReturnURL, "{order_id}", strconv.FormatInt(out.OrderID, 10)),
 	})
 	if err != nil {
 		return CheckoutResult{}, false, fmt.Errorf("%w: %v", ErrProviderUnavailable, err)
 	}
 	out.Provider = s.gw.Name()
 	out.ClientSecret = prep.ClientSecret
+	out.CheckoutURL = prep.CheckoutURL
 	return out, replayed, nil
 }
 

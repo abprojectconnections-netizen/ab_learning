@@ -29,6 +29,9 @@ type Config struct {
 	PaymentProvider string
 	StripeSecretKey string
 	StripeAPIBase   string
+	// CheckoutReturnOrigins are the app origins a hosted payment page may
+	// return to (comma separated). Defaults to CORS_ALLOW_ORIGIN.
+	CheckoutReturnOrigins []string
 }
 
 func Load() Config {
@@ -57,6 +60,7 @@ func Load() Config {
 		StripeSecretKey:      os.Getenv("STRIPE_SECRET_KEY"),
 		StripeAPIBase:        os.Getenv("STRIPE_API_BASE"),
 	}
+	c.CheckoutReturnOrigins = splitList(get("CHECKOUT_RETURN_ORIGINS", c.CORSAllowOrigin))
 	if c.JWTSecret == "" {
 		if c.Env == "production" || c.Env == "staging" {
 			log.Fatal("JWT_SECRET must be set when APP_ENV is staging or production")
@@ -127,4 +131,14 @@ func getInt(k string, def int64) int64 {
 		}
 	}
 	return def
+}
+
+func splitList(v string) []string {
+	var out []string
+	for _, p := range strings.Split(v, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }

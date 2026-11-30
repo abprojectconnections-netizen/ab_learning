@@ -105,7 +105,7 @@ func main() {
 			log.Fatalf("payments: %v", err)
 		}
 		paymentGateway = gw
-		payment.Register(mux, guard, payment.NewService(payment.NewRepository(db), gw))
+		payment.Register(mux, guard, payment.NewService(payment.NewRepository(db), gw).WithReturnOrigins(cfg.CheckoutReturnOrigins))
 		if gw.Name() == payment.StripeProvider {
 			log.Printf("payments: STRIPE TEST MODE (test keys only, no real money moves)")
 		} else {

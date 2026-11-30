@@ -78,12 +78,15 @@ type PrepareInput struct {
 	AmountMinor int64
 	Currency    string
 	Method      string
+	// ReturnURL, when set, asks for a hosted payment page (already validated).
+	ReturnURL string
 }
 
 // Prepared is what the client needs to complete the payment with the provider.
 type Prepared struct {
 	ProviderPaymentID string
 	ClientSecret      string
+	CheckoutURL       string
 }
 
 // ErrProviderUnavailable means the provider could not be reached or refused
