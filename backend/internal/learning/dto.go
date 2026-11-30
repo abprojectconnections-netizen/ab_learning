@@ -156,3 +156,13 @@ func formatOptionalTime(t *time.Time) *string {
 	formatted := t.Format(time.RFC3339)
 	return &formatted
 }
+
+// CourseProgressResponse is the GET /me/courses/{id}/progress body.
+type CourseProgressResponse struct {
+	CourseID           int64   `json:"course_id"`
+	EnrollmentID       int64   `json:"enrollment_id"`
+	Progress           float64 `json:"progress"`
+	Status             string  `json:"status"`
+	LastLessonID       *int64  `json:"last_lesson_id,omitempty"`
+	CompletedLessonIDs []int64 `json:"completed_lesson_ids"`
+}

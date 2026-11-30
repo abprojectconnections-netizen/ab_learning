@@ -2,6 +2,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/config/api_config.dart';
+import '../../../../core/network/api_providers.dart';
+import '../../../learning/data/rest_progress_repository.dart';
 import '../../data/video_upload_repository.dart';
 
 final videoUploadRepositoryProvider = Provider<VideoUploadRepository>((ref) {
@@ -17,6 +20,10 @@ typedef LessonKey = ({String courseId, String lessonId});
 /// Signed playback URL for a lesson; null when the lesson has no video yet.
 final videoAccessUrlProvider =
     FutureProvider.autoDispose.family<String?, LessonKey>((ref, key) async {
+  if (ref.watch(useRestBackendProvider)) {
+    return restLessonVideoUrl(ref.watch(apiClientProvider),
+        ref.watch(apiBaseUrlProvider), key.lessonId);
+  }
   try {
     return await ref
         .watch(videoUploadRepositoryProvider)

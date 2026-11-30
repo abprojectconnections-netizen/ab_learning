@@ -24,6 +24,7 @@ type Store interface {
 	SaveLessonProgress(ctx context.Context, enrollmentID int64, lessonID int64, watchedSeconds int, status string) error
 	CountCourseLessons(ctx context.Context, courseID int64) (int, error)
 	CountCompletedLessons(ctx context.Context, enrollmentID int64) (int, error)
+	ListCompletedLessonIDs(ctx context.Context, enrollmentID int64) ([]int64, error)
 	UpdateEnrollmentProgress(ctx context.Context, enrollmentID int64, progressPct float64, status string, lastLessonID int64) error
 }
 
@@ -298,4 +299,31 @@ func (s *Service) EnrollByUserAndCourse(ctx context.Context, userID, courseID in
 		return nil
 	}
 	return err
+}
+
+// CourseProgress implements GET /me/courses/{id}/progress: the learner's
+// per-lesson completion for one enrolled course (drives the lesson checklist).
+func (s *Service) CourseProgress(ctx context.Context, userID, courseID int64) (CourseProgressResponse, error) {
+	enrollment, err := s.store.FindEnrollmentByUserAndCourse(ctx, userID, courseID)
+	if errors.Is(err, ErrEnrollmentNotFound) {
+		return CourseProgressResponse{}, platform.ErrNotFound("You are not enrolled in this course.")
+	}
+	if err != nil {
+		return CourseProgressResponse{}, err
+	}
+	ids, err := s.store.ListCompletedLessonIDs(ctx, enrollment.ID)
+	if err != nil {
+		return CourseProgressResponse{}, err
+	}
+	if ids == nil {
+		ids = []int64{}
+	}
+	return CourseProgressResponse{
+		CourseID:           courseID,
+		EnrollmentID:       enrollment.ID,
+		Progress:           enrollment.ProgressPct,
+		Status:             enrollment.Status,
+		LastLessonID:       enrollment.LastLessonID,
+		CompletedLessonIDs: ids,
+	}, nil
 }
