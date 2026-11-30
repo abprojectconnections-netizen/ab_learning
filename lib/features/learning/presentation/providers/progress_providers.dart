@@ -2,12 +2,19 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart' as fb;
+import '../../../../core/config/api_config.dart';
+import '../../../../core/network/api_providers.dart';
 import '../../data/firebase_progress_repository.dart';
+import '../../data/rest_progress_repository.dart';
 import '../../data/progress_repository.dart';
 import '../../domain/progress_model.dart';
 import '../../../marketplace/presentation/providers/course_providers.dart';
 
+/// Go + MySQL API when API_BASE_URL is defined, Firebase otherwise.
 final progressRepositoryProvider = Provider<ProgressRepository>((ref) {
+  if (ref.watch(useRestBackendProvider)) {
+    return RestProgressRepository(ref.watch(apiClientProvider));
+  }
   return FirebaseProgressRepository(
     firestore: FirebaseFirestore.instance,
     auth: fb.FirebaseAuth.instance,

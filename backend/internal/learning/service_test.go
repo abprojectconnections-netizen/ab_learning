@@ -3,6 +3,7 @@ package learning
 import (
 	"context"
 	"errors"
+	"sort"
 	"testing"
 
 	"github.com/ablearning/api/internal/platform"
@@ -140,6 +141,17 @@ func (f *fakeStore) CountCompletedLessons(_ context.Context, enrollmentID int64)
 		}
 	}
 	return done, nil
+}
+
+func (f *fakeStore) ListCompletedLessonIDs(_ context.Context, enrollmentID int64) ([]int64, error) {
+	var ids []int64
+	for key, p := range f.progress {
+		if key[0] == enrollmentID && p.Status == LessonCompleted {
+			ids = append(ids, key[1])
+		}
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	return ids, nil
 }
 
 func (f *fakeStore) UpdateEnrollmentProgress(_ context.Context, enrollmentID int64, progressPct float64, status string, lastLessonID int64) error {
@@ -499,5 +511,55 @@ func TestListMyCoursesIsScopedToTheCaller(t *testing.T) {
 	}
 	if mine[0].ID != 1 {
 		t.Fatalf("expected course 1, got %d", mine[0].ID)
+	}
+}
+
+func TestCourseProgressListsCompletedLessons(t *testing.T) {
+	store := newFakeStore()
+	store.addCourse(1, "published", 0, nil)
+	store.addLesson(1, 10, false)
+	store.addLesson(1, 11, false)
+	store.addLesson(1, 12, false)
+	service := NewService(store, fakePurchases{}, nil)
+	ctx := context.Background()
+	if _, _, err := service.Enroll(ctx, 7, 1); err != nil {
+		t.Fatal(err)
+	}
+
+	empty, err := service.CourseProgress(ctx, 7, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if empty.CompletedLessonIDs == nil || len(empty.CompletedLessonIDs) != 0 {
+		t.Fatalf("a new enrollment must report an empty (non-null) list: %#v", empty.CompletedLessonIDs)
+	}
+
+	for _, id := range []int64{12, 10} {
+		if _, err := service.SaveLessonProgress(ctx, 7, id, SaveProgressRequest{WatchedSeconds: 60, Status: LessonCompleted}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := service.SaveLessonProgress(ctx, 7, 11, SaveProgressRequest{WatchedSeconds: 5, Status: "in_progress"}); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := service.CourseProgress(ctx, 7, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.CompletedLessonIDs) != 2 || got.CompletedLessonIDs[0] != 10 || got.CompletedLessonIDs[1] != 12 {
+		t.Fatalf("completed = %v, want [10 12]", got.CompletedLessonIDs)
+	}
+	if got.LastLessonID == nil || *got.LastLessonID != 11 || got.Progress <= 0 {
+		t.Fatalf("progress = %+v", got)
+	}
+}
+
+func TestCourseProgressRequiresEnrollment(t *testing.T) {
+	store := newFakeStore()
+	store.addCourse(1, "published", 0, nil)
+	service := NewService(store, fakePurchases{}, nil)
+	if _, err := service.CourseProgress(context.Background(), 7, 1); err == nil {
+		t.Fatal("a learner who is not enrolled must get an error")
 	}
 }

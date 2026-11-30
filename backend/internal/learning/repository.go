@@ -370,3 +370,25 @@ func (r *Repository) UpdateEnrollmentProgress(ctx context.Context, enrollmentID 
 	}
 	return nil
 }
+
+// ListCompletedLessonIDs returns the lessons this enrollment has completed.
+func (r *Repository) ListCompletedLessonIDs(ctx context.Context, enrollmentID int64) ([]int64, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT lesson_id FROM lesson_progress
+		WHERE enrollment_id = ? AND status = 'completed'
+		ORDER BY lesson_id
+	`, enrollmentID)
+	if err != nil {
+		return nil, fmt.Errorf("list completed lessons: %w", err)
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("list completed lessons: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}

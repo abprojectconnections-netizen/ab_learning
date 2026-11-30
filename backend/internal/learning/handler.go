@@ -20,6 +20,7 @@ func NewHandler(service *Service) *Handler {
 
 func (h *Handler) RegisterRoutes(mux *http.ServeMux, protected func(http.Handler) http.Handler) {
 	mux.Handle("GET /api/v1/me/courses", protected(http.HandlerFunc(h.listMyCourses)))
+	mux.Handle("GET /api/v1/me/courses/{id}/progress", protected(http.HandlerFunc(h.courseProgress)))
 	mux.Handle("POST /api/v1/enrollments", protected(http.HandlerFunc(h.enroll)))
 	mux.Handle("GET /api/v1/enrollments/{id}", protected(http.HandlerFunc(h.getEnrollment)))
 	mux.Handle("GET /api/v1/lessons/{id}", protected(http.HandlerFunc(h.getLesson)))
@@ -147,4 +148,23 @@ func (h *Handler) saveLessonProgress(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	platform.WriteJSON(w, http.StatusOK, result)
+}
+
+func (h *Handler) courseProgress(w http.ResponseWriter, r *http.Request) {
+	userID, ok := platform.UserIDFromContext(r.Context())
+	if !ok {
+		platform.WriteError(w, platform.ErrUnauthorized)
+		return
+	}
+	courseID, err := platform.ParseID(r.PathValue("id"), "course")
+	if err != nil {
+		platform.WriteError(w, err)
+		return
+	}
+	out, err := h.service.CourseProgress(r.Context(), userID, courseID)
+	if err != nil {
+		platform.WriteError(w, err)
+		return
+	}
+	platform.WriteJSON(w, http.StatusOK, out)
 }
