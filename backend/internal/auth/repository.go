@@ -22,7 +22,7 @@ type userRow struct {
 
 const userSelect = `
     SELECT u.id, u.email, r.code, COALESCE(p.first_name,''), COALESCE(p.last_name,''),
-           COALESCE(p.avatar_url,''), u.password_hash, u.status,
+           COALESCE(p.avatar_url,''), COALESCE(p.bio,''), u.password_hash, u.status,
            CASE WHEN i.verified_at IS NOT NULL THEN 1 ELSE 0 END
     FROM users u
     JOIN roles r ON r.id = u.role_id
@@ -33,7 +33,7 @@ func (r *Repository) scan(row *sql.Row) (userRow, error) {
 	var u userRow
 	var verified bool
 	err := row.Scan(&u.ID, &u.Email, &u.Role, &u.FirstName, &u.LastName,
-		&u.AvatarURL, &u.PasswordHash, &u.Status, &verified)
+		&u.AvatarURL, &u.Bio, &u.PasswordHash, &u.Status, &verified)
 	if errors.Is(err, sql.ErrNoRows) {
 		return userRow{}, ErrNotFound
 	}
@@ -94,6 +94,22 @@ func (r *Repository) CreateUser(req RegisterRequest, hash, role string) (int64, 
 		}
 	}
 	return id, tx.Commit()
+}
+
+// UpdateProfile sets name and, when given, bio and avatar URL.
+func (r *Repository) UpdateProfile(id int64, first, last string, bio, avatarURL *string) error {
+	_, err := r.db.Exec(`INSERT INTO profiles (user_id, first_name, last_name, bio, avatar_url) VALUES (?, ?, ?, ?, ?)
+        ON DUPLICATE KEY UPDATE first_name = VALUES(first_name), last_name = VALUES(last_name),
+            bio = COALESCE(?, bio), avatar_url = COALESCE(?, avatar_url)`,
+		id, first, last, bio, avatarURL, bio, avatarURL)
+	return err
+}
+
+// SetAvatar records an uploaded avatar, keeping the rest of the profile.
+func (r *Repository) SetAvatar(id int64, url string) error {
+	_, err := r.db.Exec(`INSERT INTO profiles (user_id, avatar_url) VALUES (?, ?)
+        ON DUPLICATE KEY UPDATE avatar_url = VALUES(avatar_url)`, id, url)
+	return err
 }
 
 func (r *Repository) UpdateProfileName(id int64, first, last string) error {

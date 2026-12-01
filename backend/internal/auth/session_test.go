@@ -11,11 +11,11 @@ import (
 	"github.com/ablearning/api/internal/security"
 )
 
-var userCols = []string{"id", "email", "code", "first", "last", "avatar", "hash", "status", "instructor_verified"}
+var userCols = []string{"id", "email", "code", "first", "last", "avatar", "bio", "hash", "status", "instructor_verified"}
 
 func activeUserRows(hash string) *sqlmock.Rows {
 	return sqlmock.NewRows(userCols).
-		AddRow(int64(7), "a@x.test", "LEARNER", "Anan", "S", "", hash, "active", false)
+		AddRow(int64(7), "a@x.test", "LEARNER", "Anan", "S", "", "", hash, "active", false)
 }
 
 func newMockService(t *testing.T) (*Service, sqlmock.Sqlmock) {

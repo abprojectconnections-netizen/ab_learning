@@ -7,6 +7,7 @@ type User struct {
 	FirstName          string `json:"first_name"`
 	LastName           string `json:"last_name"`
 	AvatarURL          string `json:"avatar_url"`
+	Bio                string `json:"bio"`
 	InstructorVerified bool   `json:"instructor_verified"`
 }
 
