@@ -5,9 +5,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/config/api_config.dart';
 import '../../../../core/network/api_providers.dart';
 import '../../../learning/data/rest_progress_repository.dart';
+import '../../data/rest_video_upload_repository.dart';
 import '../../data/video_upload_repository.dart';
 
+/// Go + MySQL API when API_BASE_URL is defined, Firebase otherwise.
 final videoUploadRepositoryProvider = Provider<VideoUploadRepository>((ref) {
+  if (ref.watch(useRestBackendProvider)) {
+    return RestVideoUploadRepository(ref.watch(apiClientProvider),
+        apiBaseUrl: ref.watch(apiBaseUrlProvider));
+  }
   return FirebaseVideoUploadRepository(
     firestore: FirebaseFirestore.instance,
     storage: FirebaseStorage.instance,
