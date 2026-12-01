@@ -19,6 +19,9 @@ func Register(mux *http.ServeMux, guard middleware.Guard, svc *Service, up Uploa
 
 	mux.Handle("GET /api/v1/instructor/dashboard", inst(h.dashboard))
 	mux.Handle("GET /api/v1/instructor/revenue", inst(h.revenue))
+	mux.Handle("GET /api/v1/instructor/revenue/summary", inst(h.revenueSummary))
+	mux.Handle("GET /api/v1/instructor/sales", inst(h.sales))
+	mux.Handle("POST /api/v1/instructor/payouts", inst(h.requestPayout))
 	mux.Handle("GET /api/v1/instructor/courses", inst(h.listCourses))
 	mux.Handle("POST /api/v1/instructor/courses", inst(h.createCourse))
 	mux.Handle("GET /api/v1/instructor/courses/{id}", inst(h.getCourse))
