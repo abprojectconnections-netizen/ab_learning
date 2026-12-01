@@ -98,6 +98,14 @@ expect "unsigned lesson video is forbidden" "$(curl -sS -o "$BODY" -w '%{http_co
 expect "forged signature is forbidden" "$(curl -sS -o "$BODY" -w '%{http_code}' "$ROOT_URL/uploads/videos/any.mp4?exp=9999999999&sig=00")" 403
 expect "images stay public (missing file is 404, not 403)" "$(curl -sS -o "$BODY" -w '%{http_code}' "$ROOT_URL/uploads/images/missing.png")" 404
 
+echo "instructor revenue..."
+INS=$(login demo.instructor1@example.test)
+expect "learner cannot see revenue" "$(call GET /instructor/revenue/summary "$L1")" 403
+expect "instructor revenue summary" "$(call GET /instructor/revenue/summary "$INS")" 200
+expect "balance is never negative" "$(jq_ "d['balance'] >= 0 and d['earned'] <= d['gross']")" True
+expect "instructor sales list" "$(call GET /instructor/sales "$INS")" 200
+expect "payout above balance is refused" "$(call POST /instructor/payouts "$INS" '{"amount":9999999}')" 422
+
 echo "public curriculum..."
 expect "curriculum is public" "$(call GET /courses/$COURSE_A/curriculum)" 200
 expect "paid lessons do not leak video urls" "$(jq_ "all(l['is_preview'] or not l['video_url'] for s in d for l in s['lessons'])")" True
