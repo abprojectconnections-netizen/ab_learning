@@ -76,11 +76,21 @@ class ApiClient {
 
   /// Uploads one file as multipart/form-data in the field "file". The server
   /// checks the real type of the content, so no content type is sent.
+  ///
+  /// Pass [bytes] (web, small files) or [filePath] (mobile: streamed from
+  /// disk, never loaded into memory). [uploadTimeout] overrides the default
+  /// request timeout for large files.
   Future<http.Response> postFile(
     String path, {
-    required List<int> bytes,
+    List<int>? bytes,
+    String? filePath,
     required String filename,
+    Duration? uploadTimeout,
   }) async {
+    if ((bytes == null) == (filePath == null)) {
+      throw ArgumentError('Provide exactly one of bytes or filePath.');
+    }
+    final limit = uploadTimeout ?? timeout;
     Future<http.Response> send() async {
       final request = http.MultipartRequest('POST', _uri(path));
       request.headers['Accept'] = 'application/json';
@@ -88,10 +98,12 @@ class ApiClient {
       if (token != null && token.isNotEmpty) {
         request.headers['Authorization'] = 'Bearer $token';
       }
-      request.files
-          .add(http.MultipartFile.fromBytes('file', bytes, filename: filename));
-      final streamed = await _client.send(request).timeout(timeout);
-      return http.Response.fromStream(streamed).timeout(timeout);
+      request.files.add(bytes != null
+          ? http.MultipartFile.fromBytes('file', bytes, filename: filename)
+          : await http.MultipartFile.fromPath('file', filePath!,
+              filename: filename));
+      final streamed = await _client.send(request).timeout(limit);
+      return http.Response.fromStream(streamed).timeout(limit);
     }
 
     var response = await send();
