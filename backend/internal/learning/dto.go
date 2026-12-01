@@ -1,6 +1,10 @@
 package learning
 
-import "time"
+import (
+	"time"
+
+	"github.com/ablearning/api/internal/media"
+)
 
 // ---- Requests ----
 
