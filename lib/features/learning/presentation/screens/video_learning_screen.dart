@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../../core/config/api_config.dart';
 import 'package:go_router/go_router.dart';
 import '../../../marketplace/presentation/providers/course_providers.dart';
 import '../../../certificate/presentation/providers/certificate_providers.dart';
@@ -76,13 +75,12 @@ class VideoLearningScreen extends ConsumerWidget {
                                   final percent = await ref.read(
                                       courseCompletionPercentProvider(courseId).future);
                                   // Server decides eligibility (all lessons + quizzes).
-                                  // The REST API issues the certificate itself
-                                  // when the last lesson is completed.
+                                  // With the REST API the certificate is issued
+                                  // server-side; claiming only confirms it.
                                   final issued = percent >= 100 &&
-                                      (ref.read(useRestBackendProvider) ||
-                                          await ref
-                                              .read(certificateRepositoryProvider)
-                                              .claimCertificate(courseId));
+                                      await ref
+                                          .read(certificateRepositoryProvider)
+                                          .claimCertificate(courseId);
                                   if (issued) ref.invalidate(myCertificatesProvider);
                                   messenger.showSnackBar(SnackBar(
                                       content: Text('อัปเดตความคืบหน้าเป็น ${percent.toStringAsFixed(0)}%')));
