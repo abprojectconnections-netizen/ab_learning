@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"github.com/ablearning/api/internal/media"
 	"log"
 	"net/http"
 	"os"
@@ -75,6 +76,13 @@ func main() {
 		}
 		httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
+
+	ttl := time.Duration(cfg.MediaURLTTLMinutes) * time.Minute
+	if ttl <= 0 {
+		ttl = 2 * time.Hour
+	}
+	mediaSigner := media.NewSigner(cfg.JWTSecret, ttl)
+	media.Configure(mediaSigner)
 
 	authSvc := auth.NewService(auth.NewRepository(db), cfg.JWTSecret)
 	if cfg.Env == "dev" || cfg.Env == "test" {
@@ -149,8 +157,9 @@ func main() {
 
 	// Uploaded media (Phase 3 local storage; Phase 4 moves to a video CDN).
 	_ = os.MkdirAll(cfg.UploadDir, 0o755)
-	mux.Handle("GET /uploads/", http.StripPrefix("/uploads/",
-		http.FileServer(instructor.NoListFS{FS: http.Dir(cfg.UploadDir)})))
+	// Lesson videos need a signed, expiring URL from the API; images are public.
+	mux.Handle("GET /uploads/", mediaSigner.Protect(http.StripPrefix("/uploads/",
+		http.FileServer(instructor.NoListFS{FS: http.Dir(cfg.UploadDir)}))))
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,

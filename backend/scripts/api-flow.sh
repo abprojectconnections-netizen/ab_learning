@@ -92,6 +92,12 @@ expect "avatar upload needs a file" "$(call POST /me/avatar "$L1")" 400
 echo "certificate verification..."
 expect "unknown certificate code is 404" "$(call GET /certificate-verifications/AB-NOT-A-REAL-CODE)" 404
 
+echo "media protection..."
+ROOT_URL="${BASE_URL%/api/v1}"
+expect "unsigned lesson video is forbidden" "$(curl -sS -o "$BODY" -w '%{http_code}' "$ROOT_URL/uploads/videos/any.mp4")" 403
+expect "forged signature is forbidden" "$(curl -sS -o "$BODY" -w '%{http_code}' "$ROOT_URL/uploads/videos/any.mp4?exp=9999999999&sig=00")" 403
+expect "images stay public (missing file is 404, not 403)" "$(curl -sS -o "$BODY" -w '%{http_code}' "$ROOT_URL/uploads/images/missing.png")" 404
+
 echo "public curriculum..."
 expect "curriculum is public" "$(call GET /courses/$COURSE_A/curriculum)" 200
 expect "paid lessons do not leak video urls" "$(jq_ "all(l['is_preview'] or not l['video_url'] for s in d for l in s['lessons'])")" True

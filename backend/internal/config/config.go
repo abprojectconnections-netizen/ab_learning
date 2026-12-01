@@ -10,12 +10,14 @@ import (
 )
 
 type Config struct {
-	Env                string // dev | test | staging | production
-	Port               string
-	DBDSN              string
-	JWTSecret          string
-	UploadDir          string
-	MaxVideoMB         int64
+	Env        string // dev | test | staging | production
+	Port       string
+	DBDSN      string
+	JWTSecret  string
+	UploadDir  string
+	MaxVideoMB int64
+	// MediaURLTTLMinutes is how long a signed lesson-video URL stays valid.
+	MediaURLTTLMinutes int64
 	MigrationsDir      string
 	SeedDev            bool
 	CORSAllowOrigin    string
@@ -49,6 +51,7 @@ func Load() Config {
 		JWTSecret:            os.Getenv("JWT_SECRET"),
 		UploadDir:            get("UPLOAD_DIR", "./uploads"),
 		MaxVideoMB:           getInt("MAX_VIDEO_MB", 500),
+		MediaURLTTLMinutes:   getInt("MEDIA_URL_TTL_MINUTES", 120),
 		MigrationsDir:        get("MIGRATIONS_DIR", "db/migrations"),
 		SeedDev:              get("SEED_DEV", "false") == "true",
 		CORSAllowOrigin:      get("CORS_ALLOW_ORIGIN", corsDefault),

@@ -3,6 +3,7 @@ package instructor
 import (
 	"database/sql"
 	"errors"
+	"github.com/ablearning/api/internal/media"
 	"strings"
 )
 
@@ -112,7 +113,7 @@ func (r *Repository) sections(courseID int64) ([]Section, error) {
 		}
 		if lid.Valid {
 			out[i].Lessons = append(out[i].Lessons, Lesson{ID: lid.Int64, SectionID: s.ID, Title: ltitle.String,
-				Type: ltype.String, VideoURL: lurl.String, DurationSeconds: int(dur.Int64),
+				Type: ltype.String, VideoURL: media.SignURL(lurl.String), DurationSeconds: int(dur.Int64),
 				IsPreview: prev.Bool, SortOrder: int(lsort.Int64)})
 		}
 	}

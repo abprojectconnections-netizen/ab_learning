@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/ablearning/api/internal/media"
 	"strings"
 )
 
@@ -286,6 +287,8 @@ func validateLesson(in *LessonInput) error {
 	if in.DurationSeconds < 0 || in.DurationSeconds > 24*3600 {
 		return invalid("duration_seconds out of range")
 	}
+	// A signed URL echoed back by the editor is stored as its plain path.
+	in.VideoURL = media.StripSignature(in.VideoURL)
 	return validateMediaURL(in.VideoURL)
 }
 

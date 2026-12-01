@@ -3,6 +3,7 @@ package courses
 import (
 	"database/sql"
 	"errors"
+	"github.com/ablearning/api/internal/media"
 	"strings"
 
 	"github.com/ablearning/api/internal/database"
@@ -111,7 +112,7 @@ func (r *Repository) Curriculum(courseID int64) ([]Section, error) {
 			// from the learning API.
 			videoURL := ""
 			if preview.Bool {
-				videoURL = lurl.String
+				videoURL = media.SignURL(lurl.String)
 			}
 			sections[i].Lessons = append(sections[i].Lessons, Lesson{
 				ID: lid.Int64, Title: ltitle.String, Type: ltype.String,
