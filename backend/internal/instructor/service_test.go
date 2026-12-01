@@ -198,3 +198,13 @@ func TestSectionAndLessonTitleValidation(t *testing.T) {
 		t.Errorf("UpdateLesson: %v", err)
 	}
 }
+
+func TestValidateLessonStoresPlainVideoPath(t *testing.T) {
+	l := LessonInput{Title: "Intro", VideoURL: "/uploads/videos/a.mp4?exp=123&sig=abcd"}
+	if err := validateLesson(&l); err != nil {
+		t.Fatal(err)
+	}
+	if l.VideoURL != "/uploads/videos/a.mp4" {
+		t.Fatalf("signed URL must be stored without its signature, got %q", l.VideoURL)
+	}
+}

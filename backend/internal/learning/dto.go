@@ -119,7 +119,7 @@ func toLessonResponse(l Lesson, p LessonProgress) LessonResponse {
 		CourseID:        l.CourseID,
 		Title:           l.Title,
 		Type:            l.Type,
-		VideoURL:        l.VideoURL,
+		VideoURL:        signedVideo(l.VideoURL),
 		DurationSeconds: l.DurationSeconds,
 		SortOrder:       l.SortOrder,
 		IsPreview:       l.IsPreview,
@@ -165,4 +165,14 @@ type CourseProgressResponse struct {
 	Status             string  `json:"status"`
 	LastLessonID       *int64  `json:"last_lesson_id,omitempty"`
 	CompletedLessonIDs []int64 `json:"completed_lesson_ids"`
+}
+
+// signedVideo turns a stored upload path into a short-lived signed URL. Only
+// callers that already checked access (preview or enrolled) reach this.
+func signedVideo(u *string) *string {
+	if u == nil {
+		return nil
+	}
+	signed := media.SignURL(*u)
+	return &signed
 }
