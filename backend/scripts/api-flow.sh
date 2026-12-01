@@ -89,6 +89,8 @@ expect "bio can be updated" "$(call PUT /me "$L1" '{"first_name":"Demo","last_na
 expect "bio is returned" "$(jq_ "d['bio']")" "I like Go"
 expect "external avatar url is refused" "$(call PUT /me "$L1" '{"first_name":"Demo","last_name":"Learner","avatar_url":"https://evil.example/a.png"}')" 422
 expect "avatar upload needs a file" "$(call POST /me/avatar "$L1")" 400
+echo "certificate verification..."
+expect "unknown certificate code is 404" "$(call GET /certificate-verifications/AB-NOT-A-REAL-CODE)" 404
 
 echo "public curriculum..."
 expect "curriculum is public" "$(call GET /courses/$COURSE_A/curriculum)" 200

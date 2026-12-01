@@ -19,6 +19,7 @@ type SQLRepository struct {
 
 type Record struct {
 	ID              int64  `json:"id"`
+	CourseID        int64  `json:"course_id"`
 	CertificateCode string `json:"certificate_code"`
 	CourseName      string `json:"course_name"`
 	PDFURL          string `json:"pdf_url"`
@@ -31,7 +32,7 @@ func NewSQLRepository(db *sql.DB) *SQLRepository {
 
 func (r *SQLRepository) ListForUser(ctx context.Context, userID int64) ([]Record, error) {
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT c.id, c.certificate_code, co.title, c.issued_at
+		SELECT c.id, co.id, c.certificate_code, co.title, c.issued_at
 		FROM certificates c
 		JOIN enrollments e ON e.id = c.enrollment_id
 		JOIN courses co ON co.id = e.course_id
@@ -47,7 +48,7 @@ func (r *SQLRepository) ListForUser(ctx context.Context, userID int64) ([]Record
 	for rows.Next() {
 		var record Record
 		var issuedAt sql.NullTime
-		if err := rows.Scan(&record.ID, &record.CertificateCode, &record.CourseName, &issuedAt); err != nil {
+		if err := rows.Scan(&record.ID, &record.CourseID, &record.CertificateCode, &record.CourseName, &issuedAt); err != nil {
 			return nil, fmt.Errorf("scan certificate: %w", err)
 		}
 		if issuedAt.Valid {
@@ -63,12 +64,12 @@ func (r *SQLRepository) GetForUser(ctx context.Context, userID, certificateID in
 	var record Record
 	var issuedAt sql.NullTime
 	err := r.db.QueryRowContext(ctx, `
-		SELECT c.id, c.certificate_code, co.title, c.issued_at
+		SELECT c.id, co.id, c.certificate_code, co.title, c.issued_at
 		FROM certificates c
 		JOIN enrollments e ON e.id = c.enrollment_id
 		JOIN courses co ON co.id = e.course_id
 		WHERE e.user_id = ? AND c.id = ?
-	`, userID, certificateID).Scan(&record.ID, &record.CertificateCode, &record.CourseName, &issuedAt)
+	`, userID, certificateID).Scan(&record.ID, &record.CourseID, &record.CertificateCode, &record.CourseName, &issuedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Record{}, sql.ErrNoRows
 	}
@@ -115,4 +116,40 @@ func (r *SQLRepository) IssueForEnrollment(ctx context.Context, enrollmentID int
 		return 0, errors.New("certificate issuer returned an empty id")
 	}
 	return id, nil
+}
+
+// Verification is the public view of a certificate: enough to confirm it is
+// genuine (who, which course, when) and nothing else.
+type Verification struct {
+	CertificateCode string `json:"certificate_code"`
+	CourseID        int64  `json:"course_id"`
+	CourseName      string `json:"course_name"`
+	LearnerName     string `json:"learner_name"`
+	IssuedAt        string `json:"issued_at"`
+}
+
+// VerifyByCode looks a certificate up by its public code.
+func (r *SQLRepository) VerifyByCode(ctx context.Context, code string) (Verification, error) {
+	var v Verification
+	var issuedAt sql.NullTime
+	var first, last sql.NullString
+	err := r.db.QueryRowContext(ctx, `
+		SELECT c.certificate_code, co.id, co.title, p.first_name, p.last_name, c.issued_at
+		FROM certificates c
+		JOIN enrollments e ON e.id = c.enrollment_id
+		JOIN courses co ON co.id = e.course_id
+		LEFT JOIN profiles p ON p.user_id = e.user_id
+		WHERE c.certificate_code = ?
+	`, code).Scan(&v.CertificateCode, &v.CourseID, &v.CourseName, &first, &last, &issuedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Verification{}, sql.ErrNoRows
+	}
+	if err != nil {
+		return Verification{}, fmt.Errorf("verify certificate: %w", err)
+	}
+	v.LearnerName = strings.TrimSpace(first.String + " " + last.String)
+	if issuedAt.Valid {
+		v.IssuedAt = issuedAt.Time.UTC().Format("2006-01-02T15:04:05Z")
+	}
+	return v, nil
 }
