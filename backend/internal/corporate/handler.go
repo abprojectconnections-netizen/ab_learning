@@ -26,6 +26,10 @@ func Register(mux *http.ServeMux, guard middleware.Guard, svc *Service) {
 	mux.Handle("PUT /api/v1/corporate/employees/{id}", write(h.updateEmployee))
 	mux.Handle("GET /api/v1/corporate/learning-paths", read(h.paths))
 	mux.Handle("POST /api/v1/corporate/learning-paths", write(h.createPath))
+	mux.Handle("PUT /api/v1/corporate/learning-paths/{id}", write(h.setPathStatus))
+	mux.Handle("GET /api/v1/corporate/me", read(h.me))
+	// Any signed-in employee: active paths of their organization.
+	mux.Handle("GET /api/v1/me/learning-paths", guard.Require(h.myPaths))
 }
 
 func uid(r *http.Request) int64 { p, _ := middleware.PrincipalFrom(r.Context()); return p.UserID }
@@ -121,4 +125,42 @@ func (h *Handler) createPath(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusCreated, map[string]int64{"id": id})
+}
+
+func (h *Handler) me(w http.ResponseWriter, r *http.Request) {
+	m, err := h.svc.Me(r.Context(), uid(r))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, m)
+}
+
+func (h *Handler) setPathStatus(w http.ResponseWriter, r *http.Request) {
+	id, ok := httpx.PathID(r, "id")
+	if !ok {
+		httpx.Error(w, http.StatusBadRequest, "invalid id")
+		return
+	}
+	var body struct {
+		Status string `json:"status"`
+	}
+	if err := httpx.Decode(w, r, &body); err != nil {
+		httpx.Error(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := h.svc.SetPathStatus(r.Context(), uid(r), id, body.Status); err != nil {
+		fail(w, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]string{"status": body.Status})
+}
+
+func (h *Handler) myPaths(w http.ResponseWriter, r *http.Request) {
+	out, err := h.svc.MyPaths(r.Context(), uid(r))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, out)
 }

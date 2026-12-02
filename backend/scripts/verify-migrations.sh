@@ -13,7 +13,8 @@ expect() { # description, actual, minimum
 for t in permissions role_permissions menu_items menu_item_roles refresh_tokens payment_events idempotency_keys app_settings; do
   expect "table $t" "$(q "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='$t'")" 1
 done
-expect "migrations recorded" "$(q "SELECT COUNT(*) FROM schema_migrations")" 3
+expect "migrations recorded" "$(q "SELECT COUNT(*) FROM schema_migrations")" 4
+expect "learning path status column" "$(q "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='learning_paths' AND COLUMN_NAME='status'")" 1
 expect "role SUPER_ADMIN" "$(q "SELECT COUNT(*) FROM roles WHERE code='SUPER_ADMIN'")" 1
 expect "permissions" "$(q "SELECT COUNT(*) FROM permissions")" 15
 expect "super admin has every permission" "$(q "SELECT COUNT(*) FROM role_permissions rp JOIN roles r ON r.id=rp.role_id WHERE r.code='SUPER_ADMIN'")" 15
