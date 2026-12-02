@@ -111,3 +111,13 @@ func TestReconcileReportsTruncation(t *testing.T) {
 		t.Fatalf("Reconcile = total %d truncated %v err %v", out.Total, out.Truncated, err)
 	}
 }
+
+func TestAuthorizeUserChangeRoles(t *testing.T) {
+	s := &Service{} // repo is nil: these cases must not need the database
+	if err := s.AuthorizeUserChange("SUPER_ADMIN", 2, true); err != nil {
+		t.Fatalf("super admin may change roles: %v", err)
+	}
+	if err := s.AuthorizeUserChange("ADMIN", 2, true); !errors.Is(err, ErrNotAllowed) {
+		t.Fatalf("admin must not change roles: %v", err)
+	}
+}
