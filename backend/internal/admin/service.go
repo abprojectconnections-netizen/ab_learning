@@ -10,6 +10,8 @@ import (
 var (
 	ErrValidation = errors.New("validation failed")
 	ErrSelf       = errors.New("you cannot perform this action on your own account")
+	// ErrNotAllowed: the acting admin's role may not make this change.
+	ErrNotAllowed = errors.New("only a super admin can change roles or modify administrator accounts")
 )
 
 type Service struct {
@@ -136,3 +138,32 @@ func (s *Service) ApproveInstructor(instructorID, adminID int64) error {
 	}
 	return s.repo.ApproveInstructor(instructorID, adminID)
 }
+
+const (
+	roleAdmin      = "ADMIN"
+	roleSuperAdmin = "SUPER_ADMIN"
+)
+
+// AuthorizeUserChange enforces who may change whom. A super admin may change
+// anything except their own account. An admin may only change the status of
+// non-administrator accounts: never roles (that would let an admin create
+// another admin or a super admin), and never other admins or super admins.
+func (s *Service) AuthorizeUserChange(actorRole string, targetID int64, changesRole bool) error {
+	if actorRole == roleSuperAdmin {
+		return nil
+	}
+	if changesRole {
+		return ErrNotAllowed
+	}
+	target, err := s.repo.GetUser(targetID)
+	if err != nil {
+		return err
+	}
+	if target.Role == roleAdmin || target.Role == roleSuperAdmin {
+		return ErrNotAllowed
+	}
+	return nil
+}
+
+// SalesToday counts successful payments since midnight UTC.
+func (s *Service) SalesToday() (SalesToday, error) { return s.repo.SalesToday() }
