@@ -240,6 +240,22 @@ jobs:
         continue-on-error: true
         shell: bash
         run: go run github.com/securego/gosec/v2/cmd/gosec@v2.22.5 -quiet -severity high -confidence medium -fmt text ./... > gosec.txt 2>&1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: npm audit (production deps, high+)
+        id: npm
+        continue-on-error: true
+        shell: bash
+        working-directory: .
+        run: |
+          rc=0
+          for d in functions rules-tests; do
+            echo "## $d" >> npm-audit.txt
+            npm audit --prefix "$d" --omit=dev --audit-level=high >> npm-audit.txt 2>&1 || rc=1
+          done
+          cp npm-audit.txt backend/npm-audit.txt
+          exit $rc
       - name: Report findings
         if: always()
         shell: bash
@@ -255,9 +271,15 @@ jobs:
           g = [l for l in open("gosec.txt").read().splitlines() if not l.startswith("go: downloading")]
           keep = [l.strip() for l in g if re.search(r"^\[.+:\d+\]|G\d{3}|Issues|Summary|error", l)]
           note("warning", "gosec", keep or g[-30:])
+          try:
+              n = open("npm-audit.txt").read().splitlines()
+              keep = [l.strip() for l in n if re.search(r"^## |Severity|vulnerabilit|fix available|^[a-z@][\w@/.-]+  ", l)]
+              note("warning", "npm audit", keep or n[-30:])
+          except FileNotFoundError:
+              pass
           PY
-          if [ "${{ steps.vuln.outcome }}" = "failure" ] || [ "${{ steps.gosec.outcome }}" = "failure" ]; then
-            echo "::error::security scan found issues: govulncheck=${{ steps.vuln.outcome }} gosec=${{ steps.gosec.outcome }}"; exit 1
+          if [ "${{ steps.vuln.outcome }}" = "failure" ] || [ "${{ steps.gosec.outcome }}" = "failure" ] || [ "${{ steps.npm.outcome }}" = "failure" ]; then
+            echo "::error::security scan found issues: govulncheck=${{ steps.vuln.outcome }} gosec=${{ steps.gosec.outcome }} npm=${{ steps.npm.outcome }}"; exit 1
           fi
 
   firebase:
