@@ -186,3 +186,41 @@ func SeedDev(db *sql.DB) error {
 	log.Printf("dev seed applied (all demo accounts use password %q)", DevPassword)
 	return nil
 }
+
+// EnsureDevSuperAdmin creates the demo super admin if it does not exist yet.
+// Dev/test only (callers check the environment); safe to run on every start,
+// and on databases seeded before this account was added.
+func EnsureDevSuperAdmin(db *sql.DB, email string) (bool, error) {
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM users WHERE email = ?`, email).Scan(&n); err != nil {
+		return false, err
+	}
+	if n > 0 {
+		return false, nil
+	}
+	hash, err := security.HashPassword(DevPassword)
+	if err != nil {
+		return false, err
+	}
+	tx, err := db.Begin()
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+	res, err := tx.Exec(`INSERT INTO users (role_id, email, password_hash, status, email_verified_at)
+		SELECT id, ?, ?, 'active', NOW() FROM roles WHERE code = 'SUPER_ADMIN'`, email, hash)
+	if err != nil {
+		return false, err
+	}
+	if rows, _ := res.RowsAffected(); rows == 0 {
+		return false, nil // SUPER_ADMIN role missing (migration 003 not applied)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return false, err
+	}
+	if _, err := tx.Exec(`INSERT INTO profiles (user_id, first_name, last_name) VALUES (?, 'Super', 'Admin')`, id); err != nil {
+		return false, err
+	}
+	return true, tx.Commit()
+}

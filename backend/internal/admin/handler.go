@@ -32,6 +32,8 @@ func Register(mux *http.ServeMux, guard middleware.Guard, svc *Service) {
 	mux.Handle("POST /api/v1/admin/payments/{id}/refund", adm(h.refund))
 	mux.Handle("GET /api/v1/admin/audit-logs", adm(h.listAudit))
 	mux.Handle("GET /api/v1/admin/sales/today", adm(h.salesToday))
+	mux.Handle("GET /api/v1/admin/payouts", adm(h.listPayouts))
+	mux.Handle("POST /api/v1/admin/payouts/{id}/paid", adm(h.markPayoutPaid))
 }
 
 func actorRole(r *http.Request) string {

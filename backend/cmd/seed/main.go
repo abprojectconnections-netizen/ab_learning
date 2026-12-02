@@ -71,6 +71,7 @@ func main() {
 		log.Fatalf("check existing demo data: %v", err)
 	}
 	if n > 0 {
+		ensureSuperAdmin(db)
 		fmt.Println("demo data already present; nothing to do")
 		return
 	}
@@ -79,6 +80,7 @@ func main() {
 		// An open transaction on the connection is discarded when it closes.
 		log.Fatalf("seed failed (nothing was committed): %v", err)
 	}
+	ensureSuperAdmin(db)
 	fmt.Println("demo data loaded")
 }
 
@@ -102,4 +104,14 @@ func guard(cfg config.Config) error {
 func sqlEscape(s string) string {
 	s = strings.ReplaceAll(s, `\`, `\\`)
 	return strings.ReplaceAll(s, `'`, `\'`)
+}
+
+// ensureSuperAdmin runs after the demo script (whose profile insert covers
+// every demo.% user) and on later runs, so older demo databases get it too.
+func ensureSuperAdmin(db *sql.DB) {
+	if created, err := database.EnsureDevSuperAdmin(db, "demo.superadmin@example.test"); err != nil {
+		log.Fatalf("seed super admin: %v", err)
+	} else if created {
+		fmt.Println("created demo.superadmin@example.test")
+	}
 }

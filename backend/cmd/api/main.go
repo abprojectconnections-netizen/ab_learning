@@ -61,6 +61,11 @@ func main() {
 		if err := database.SeedDev(db); err != nil {
 			log.Fatalf("seed: %v", err)
 		}
+		if created, err := database.EnsureDevSuperAdmin(db, "superadmin@ablearning.co"); err != nil {
+			log.Fatalf("seed super admin: %v", err)
+		} else if created {
+			log.Printf("dev seed: created superadmin@ablearning.co")
+		}
 	}
 
 	mux := http.NewServeMux()

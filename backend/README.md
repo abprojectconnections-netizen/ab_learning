@@ -27,6 +27,7 @@ accounts; they all use the password `Password123!`:
 | Corporate Manager | `corpmanager@ablearning.co` |
 | Employer | `employer@ablearning.co` |
 | Administration | `admin@ablearning.co` |
+| Super Admin | `superadmin@ablearning.co` |
 
 These accounts are for local development only. The API refuses `SEED_DEV` in
 staging and production.
