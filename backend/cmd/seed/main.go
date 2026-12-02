@@ -66,6 +66,13 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 
+	// Added after the first demo release, so it is ensured on every run.
+	if created, err := database.EnsureDevSuperAdmin(db, "demo.superadmin@example.test"); err != nil {
+		log.Fatalf("seed super admin: %v", err)
+	} else if created {
+		fmt.Println("created demo.superadmin@example.test")
+	}
+
 	var n int
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users WHERE email = ?`, marker).Scan(&n); err != nil {
 		log.Fatalf("check existing demo data: %v", err)
