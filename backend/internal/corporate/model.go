@@ -30,6 +30,7 @@ type Employee struct {
 	RoleInOrg       string  `json:"role_in_org"`
 	Status          string  `json:"status"`
 	CoursesEnrolled int     `json:"courses_enrolled"`
+	CoursesComplete int     `json:"courses_completed"`
 	AvgProgress     float64 `json:"avg_progress"`
 }
 
@@ -59,6 +60,7 @@ type LearningPath struct {
 	Name      string       `json:"name"`
 	Goal      string       `json:"goal"`
 	Deadline  *string      `json:"deadline"`
+	Status    string       `json:"status"`
 	Courses   []PathCourse `json:"courses"`
 	CreatedAt time.Time    `json:"created_at"`
 }
@@ -68,4 +70,24 @@ type CreatePathInput struct {
 	Goal      string  `json:"goal"`
 	Deadline  *string `json:"deadline"` // YYYY-MM-DD
 	CourseIDs []int64 `json:"course_ids"`
+	// Status is "active" (default) or "draft"; a draft may have no courses yet.
+	Status string `json:"status"`
+}
+
+// Membership is the caller's own organization membership.
+type Membership struct {
+	OrganizationID int64  `json:"organization_id"`
+	Organization   string `json:"organization"`
+	RoleInOrg      string `json:"role_in_org"`
+	Status         string `json:"status"`
+}
+
+// MyPath is a learning path as an employee sees it.
+type MyPath struct {
+	ID             int64        `json:"id"`
+	OrganizationID int64        `json:"organization_id"`
+	Name           string       `json:"name"`
+	Goal           string       `json:"goal"`
+	Deadline       *string      `json:"deadline"`
+	Courses        []PathCourse `json:"courses"`
 }

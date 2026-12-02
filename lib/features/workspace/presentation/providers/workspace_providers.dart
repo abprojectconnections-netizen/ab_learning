@@ -5,11 +5,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/config/api_config.dart';
 import '../../../../core/network/api_providers.dart';
 import '../../data/rest_admin_repository.dart';
+import '../../data/rest_org_repository.dart';
 import '../../data/rest_recruitment_repository.dart';
 import '../../data/workspace_repositories.dart';
 import '../../domain/workspace_models.dart';
 
+/// Go + MySQL API when API_BASE_URL is defined, Firebase otherwise.
 final orgRepositoryProvider = Provider<OrgRepository>((ref) {
+  if (ref.watch(useRestBackendProvider)) {
+    return RestOrgRepository(ref.watch(apiClientProvider));
+  }
   return FirebaseOrgRepository(
     firestore: FirebaseFirestore.instance,
     auth: fb.FirebaseAuth.instance,

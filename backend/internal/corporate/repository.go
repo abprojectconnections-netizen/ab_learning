@@ -82,7 +82,7 @@ func (r *Repository) Dashboard(ctx context.Context, orgID int64) (Dashboard, err
 
 func (r *Repository) ListEmployees(ctx context.Context, orgID int64, f EmployeeFilter) ([]Employee, error) {
 	q := `SELECT ou.id, u.id, TRIM(CONCAT(COALESCE(p.first_name,''), ' ', COALESCE(p.last_name,''))), u.email,
-	             COALESCE(ou.department, ''), ou.role_in_org, ou.status, COUNT(e.id), COALESCE(AVG(e.progress_pct), 0)
+	             COALESCE(ou.department, ''), ou.role_in_org, ou.status, COUNT(e.id), COALESCE(SUM(e.status = 'completed'), 0), COALESCE(AVG(e.progress_pct), 0)
 	      FROM organization_users ou
 	      JOIN users u ON u.id = ou.user_id
 	      LEFT JOIN profiles p ON p.user_id = u.id
@@ -113,7 +113,7 @@ func (r *Repository) ListEmployees(ctx context.Context, orgID int64, f EmployeeF
 	out := []Employee{}
 	for rows.Next() {
 		var e Employee
-		if err := rows.Scan(&e.ID, &e.UserID, &e.Name, &e.Email, &e.Department, &e.RoleInOrg, &e.Status, &e.CoursesEnrolled, &e.AvgProgress); err != nil {
+		if err := rows.Scan(&e.ID, &e.UserID, &e.Name, &e.Email, &e.Department, &e.RoleInOrg, &e.Status, &e.CoursesEnrolled, &e.CoursesComplete, &e.AvgProgress); err != nil {
 			return nil, err
 		}
 		out = append(out, e)
@@ -188,7 +188,7 @@ func (r *Repository) UpdateEmployee(ctx context.Context, orgID, id int64, in Upd
 }
 
 func (r *Repository) ListPaths(ctx context.Context, orgID int64) ([]LearningPath, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT id, name, COALESCE(goal,''), DATE_FORMAT(deadline, '%Y-%m-%d'), created_at
+	rows, err := r.db.QueryContext(ctx, `SELECT id, name, COALESCE(goal,''), DATE_FORMAT(deadline, '%Y-%m-%d'), status, created_at
 		FROM learning_paths WHERE organization_id = ? ORDER BY id DESC`, orgID)
 	if err != nil {
 		return nil, err
@@ -198,7 +198,7 @@ func (r *Repository) ListPaths(ctx context.Context, orgID int64) ([]LearningPath
 	for rows.Next() {
 		var p LearningPath
 		var dl sql.NullString
-		if err := rows.Scan(&p.ID, &p.Name, &p.Goal, &dl, &p.CreatedAt); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &p.Goal, &dl, &p.Status, &p.CreatedAt); err != nil {
 			return nil, err
 		}
 		if dl.Valid {
@@ -212,20 +212,93 @@ func (r *Repository) ListPaths(ctx context.Context, orgID int64) ([]LearningPath
 	}
 	rows.Close()
 	for i := range out {
-		cr, err := r.db.QueryContext(ctx, `SELECT c.id, c.title FROM learning_path_courses lpc
-			JOIN courses c ON c.id = lpc.course_id WHERE lpc.learning_path_id = ? ORDER BY lpc.id`, out[i].ID)
-		if err != nil {
+		if out[i].Courses, err = r.pathCourses(ctx, out[i].ID); err != nil {
 			return nil, err
 		}
-		for cr.Next() {
-			var pc PathCourse
-			if err := cr.Scan(&pc.ID, &pc.Title); err != nil {
-				cr.Close()
-				return nil, err
-			}
-			out[i].Courses = append(out[i].Courses, pc)
+	}
+	return out, nil
+}
+
+func (r *Repository) pathCourses(ctx context.Context, pathID int64) ([]PathCourse, error) {
+	cr, err := r.db.QueryContext(ctx, `SELECT c.id, c.title FROM learning_path_courses lpc
+		JOIN courses c ON c.id = lpc.course_id WHERE lpc.learning_path_id = ? ORDER BY lpc.id`, pathID)
+	if err != nil {
+		return nil, err
+	}
+	defer cr.Close()
+	out := []PathCourse{}
+	for cr.Next() {
+		var pc PathCourse
+		if err := cr.Scan(&pc.ID, &pc.Title); err != nil {
+			return nil, err
 		}
-		cr.Close()
+		out = append(out, pc)
+	}
+	return out, cr.Err()
+}
+
+// Membership returns the caller's active organization membership.
+func (r *Repository) Membership(ctx context.Context, userID int64) (Membership, error) {
+	var m Membership
+	err := r.db.QueryRowContext(ctx, `SELECT ou.organization_id, o.name, ou.role_in_org, ou.status
+		FROM organization_users ou JOIN organizations o ON o.id = ou.organization_id
+		WHERE ou.user_id = ? AND ou.status = 'active' LIMIT 1`, userID).
+		Scan(&m.OrganizationID, &m.Organization, &m.RoleInOrg, &m.Status)
+	if errors.Is(err, sql.ErrNoRows) {
+		return m, ErrNotFound
+	}
+	return m, err
+}
+
+// SetPathStatus changes a path's status within the organization.
+func (r *Repository) SetPathStatus(ctx context.Context, orgID, pathID int64, status string) error {
+	res, err := r.db.ExecContext(ctx, `UPDATE learning_paths SET status = ? WHERE id = ? AND organization_id = ?`, status, pathID, orgID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		var x int
+		if err := r.db.QueryRowContext(ctx, `SELECT 1 FROM learning_paths WHERE id = ? AND organization_id = ?`, pathID, orgID).Scan(&x); errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		} else if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// MyPaths lists active learning paths of the organizations the user is an
+// active member of.
+func (r *Repository) MyPaths(ctx context.Context, userID int64) ([]MyPath, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT lp.id, lp.organization_id, lp.name, COALESCE(lp.goal,''), DATE_FORMAT(lp.deadline, '%Y-%m-%d')
+		FROM learning_paths lp
+		JOIN organization_users ou ON ou.organization_id = lp.organization_id AND ou.user_id = ? AND ou.status = 'active'
+		WHERE lp.status = 'active' ORDER BY lp.id DESC`, userID)
+	if err != nil {
+		return nil, err
+	}
+	out := []MyPath{}
+	for rows.Next() {
+		var p MyPath
+		var dl sql.NullString
+		if err := rows.Scan(&p.ID, &p.OrganizationID, &p.Name, &p.Goal, &dl); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if dl.Valid {
+			p.Deadline = &dl.String
+		}
+		out = append(out, p)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	rows.Close()
+	for i := range out {
+		if out[i].Courses, err = r.pathCourses(ctx, out[i].ID); err != nil {
+			return nil, err
+		}
 	}
 	return out, nil
 }
@@ -245,8 +318,8 @@ func (r *Repository) CreatePath(ctx context.Context, orgID int64, in CreatePathI
 			return 0, err
 		}
 	}
-	res, err := tx.ExecContext(ctx, `INSERT INTO learning_paths (organization_id, name, goal, deadline) VALUES (?, ?, ?, ?)`,
-		orgID, in.Name, in.Goal, in.Deadline)
+	res, err := tx.ExecContext(ctx, `INSERT INTO learning_paths (organization_id, name, goal, deadline, status) VALUES (?, ?, ?, ?, ?)`,
+		orgID, in.Name, in.Goal, in.Deadline, in.Status)
 	if err != nil {
 		return 0, err
 	}

@@ -1,6 +1,7 @@
 package corporate
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -26,5 +27,14 @@ func TestCorporateManagerCannotCreateLearningPath(t *testing.T) {
 	mux.ServeHTTP(res, req)
 	if res.Code != http.StatusForbidden {
 		t.Fatalf("manager POST status = %d, want %d (body: %s)", res.Code, http.StatusForbidden, res.Body.String())
+	}
+}
+
+func TestSetPathStatusValidatesBeforeDatabase(t *testing.T) {
+	s := NewService(nil)
+	for _, st := range []string{"", "published", "DRAFT"} {
+		if err := s.SetPathStatus(context.Background(), 1, 2, st); !IsValidation(err) {
+			t.Errorf("status %q: got %v", st, err)
+		}
 	}
 }
