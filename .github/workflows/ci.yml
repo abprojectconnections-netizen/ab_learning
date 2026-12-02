@@ -239,7 +239,7 @@ jobs:
         id: gosec
         continue-on-error: true
         shell: bash
-        run: go run github.com/securego/gosec/v2/cmd/gosec@v2.21.4 -quiet -severity high -confidence medium -fmt text ./... > gosec.txt 2>&1
+        run: go run github.com/securego/gosec/v2/cmd/gosec@v2.22.5 -quiet -severity high -confidence medium -fmt text ./... > gosec.txt 2>&1
       - name: Report findings
         if: always()
         shell: bash
@@ -249,10 +249,10 @@ jobs:
           def note(level, title, lines):
               body = "%0A".join(l.replace("%", "%25") for l in lines[:60]) or "(no output)"
               print(f"::{level} title={title}::{body}")
-          v = open("govulncheck.txt").read().splitlines()
+          v = [l for l in open("govulncheck.txt").read().splitlines() if not l.startswith("go: downloading")]
           keep = [l.strip() for l in v if re.search(r"Vulnerability #|Found in:|Fixed in:|No vulnerabilities|Your code is affected|^Error|go: ", l)]
           note("warning", "govulncheck", keep or v[-30:])
-          g = open("gosec.txt").read().splitlines()
+          g = [l for l in open("gosec.txt").read().splitlines() if not l.startswith("go: downloading")]
           keep = [l.strip() for l in g if re.search(r"^\[.+:\d+\]|G\d{3}|Issues|Summary|error", l)]
           note("warning", "gosec", keep or g[-30:])
           PY
