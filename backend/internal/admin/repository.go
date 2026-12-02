@@ -415,3 +415,16 @@ func (r *Repository) Refund(paymentID, adminID int64, req RefundRequest, refunde
 func toMinor(v float64) int64 {
 	return int64(math.Round(v * 100))
 }
+
+// SalesToday is the number and total of successful payments today (UTC).
+type SalesToday struct {
+	Count int     `json:"count"`
+	Total float64 `json:"total"`
+}
+
+func (r *Repository) SalesToday() (SalesToday, error) {
+	var out SalesToday
+	err := r.db.QueryRow(`SELECT COUNT(*), COALESCE(SUM(amount),0) FROM payments
+		WHERE status = 'success' AND paid_at >= UTC_DATE()`).Scan(&out.Count, &out.Total)
+	return out, err
+}

@@ -106,6 +106,13 @@ expect "balance is never negative" "$(jq_ "d['balance'] >= 0 and d['earned'] <= 
 expect "instructor sales list" "$(call GET /instructor/sales "$INS")" 200
 expect "payout above balance is refused" "$(call POST /instructor/payouts "$INS" '{"amount":9999999}')" 422
 
+echo "admin privileges..."
+call GET /me "$L1" >/dev/null
+L1_ID=$(jq_ "d['id']")
+expect "admin cannot change roles" "$(call PUT /admin/users/$L1_ID "$ADM" '{"role":"ADMIN"}')" 403
+expect "admin can change a learner's status" "$(call PUT /admin/users/$L1_ID "$ADM" '{"status":"active"}')" 200
+expect "sales today" "$(call GET /admin/sales/today "$ADM")" 200
+expect "learner cannot read sales" "$(call GET /admin/sales/today "$L1")" 403
 echo "job board..."
 expect "open jobs are public" "$(call GET /jobs)" 200
 JOB=$(jq_ "d[0]['id'] if d else ''")

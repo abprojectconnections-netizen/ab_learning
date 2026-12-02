@@ -31,6 +31,12 @@ func Register(mux *http.ServeMux, guard middleware.Guard, svc *Service) {
 	mux.Handle("GET /api/v1/admin/payments/reconciliation", adm(h.reconciliation))
 	mux.Handle("POST /api/v1/admin/payments/{id}/refund", adm(h.refund))
 	mux.Handle("GET /api/v1/admin/audit-logs", adm(h.listAudit))
+	mux.Handle("GET /api/v1/admin/sales/today", adm(h.salesToday))
+}
+
+func actorRole(r *http.Request) string {
+	p, _ := middleware.PrincipalFrom(r.Context())
+	return p.Role
 }
 
 func adminID(r *http.Request) int64 {
@@ -46,7 +52,7 @@ func fail(w http.ResponseWriter, err error) {
 		httpx.Error(w, http.StatusNotFound, "not found")
 	case errors.Is(err, ErrState):
 		httpx.Error(w, http.StatusConflict, err.Error())
-	case errors.Is(err, ErrSelf):
+	case errors.Is(err, ErrSelf), errors.Is(err, ErrNotAllowed):
 		httpx.Error(w, http.StatusForbidden, err.Error())
 	case errors.Is(err, ErrProvider):
 		log.Printf("admin: %v", err)
@@ -147,6 +153,10 @@ func (h *Handler) updateUser(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	if err := h.svc.AuthorizeUserChange(actorRole(r), id, in.Role != nil); err != nil {
+		fail(w, err)
+		return
+	}
 	u, err := h.svc.UpdateUser(id, adminID(r), in)
 	if err != nil {
 		fail(w, err)
@@ -162,6 +172,10 @@ func (h *Handler) suspend(w http.ResponseWriter, r *http.Request) {
 	}
 	var req SuspendRequest
 	_ = httpx.Decode(w, r, &req) // reason optional; empty body allowed
+	if err := h.svc.AuthorizeUserChange(actorRole(r), id, false); err != nil {
+		fail(w, err)
+		return
+	}
 	u, err := h.svc.Suspend(id, adminID(r), req.Reason)
 	if err != nil {
 		fail(w, err)
@@ -233,6 +247,15 @@ func (h *Handler) listAudit(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) reconciliation(w http.ResponseWriter, r *http.Request) {
 	out, err := h.svc.Reconciliation()
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, out)
+}
+
+func (h *Handler) salesToday(w http.ResponseWriter, r *http.Request) {
+	out, err := h.svc.SalesToday()
 	if err != nil {
 		fail(w, err)
 		return
