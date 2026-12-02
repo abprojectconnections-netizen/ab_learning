@@ -102,8 +102,14 @@ func (s *Service) CreatePath(ctx context.Context, userID int64, in CreatePathInp
 			return 0, ValidationError{"deadline must be YYYY-MM-DD"}
 		}
 	}
-	if len(in.CourseIDs) == 0 {
-		return 0, ValidationError{"at least one course is required"}
+	if in.Status == "" {
+		in.Status = "active"
+	}
+	if in.Status != "active" && in.Status != "draft" {
+		return 0, ValidationError{"status must be active or draft"}
+	}
+	if len(in.CourseIDs) == 0 && in.Status == "active" {
+		return 0, ValidationError{"an active path needs at least one course"}
 	}
 	seen := map[int64]bool{}
 	for _, id := range in.CourseIDs {
@@ -116,3 +122,25 @@ func (s *Service) CreatePath(ctx context.Context, userID int64, in CreatePathInp
 }
 
 func IsValidation(err error) bool { var v ValidationError; return errors.As(err, &v) }
+
+// Me returns the caller's organization membership (404 when none).
+func (s *Service) Me(ctx context.Context, userID int64) (Membership, error) {
+	return s.repo.Membership(ctx, userID)
+}
+
+// SetPathStatus drafts, activates or archives one of the organization's paths.
+func (s *Service) SetPathStatus(ctx context.Context, userID, pathID int64, status string) error {
+	if status != "draft" && status != "active" && status != "archived" {
+		return ValidationError{"status must be draft, active or archived"}
+	}
+	org, err := s.org(ctx, userID)
+	if err != nil {
+		return err
+	}
+	return s.repo.SetPathStatus(ctx, org, pathID, status)
+}
+
+// MyPaths lists the active paths of the caller's organizations.
+func (s *Service) MyPaths(ctx context.Context, userID int64) ([]MyPath, error) {
+	return s.repo.MyPaths(ctx, userID)
+}
