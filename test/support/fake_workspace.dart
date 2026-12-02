@@ -79,6 +79,22 @@ class FakeRecruitmentRepository implements RecruitmentRepository {
 }
 
 class FakeAdminRepository implements AdminRepository {
+  final List<AdminPayout> payoutList = [
+    const AdminPayout(id: 'p1', instructorName: 'Nina', amount: 1500, status: 'pending'),
+  ];
+  String? lastPaidReference;
+
+  @override
+  Future<List<AdminPayout>> payouts() async => List.of(payoutList);
+
+  @override
+  Future<void> markPayoutPaid(String payoutId, String reference) async {
+    final i = payoutList.indexWhere((p) => p.id == payoutId);
+    final p = payoutList[i];
+    payoutList[i] = AdminPayout(id: p.id, instructorName: p.instructorName, amount: p.amount, status: 'paid');
+    lastPaidReference = reference;
+  }
+
   final List<PendingCourse> _pending = [
     const PendingCourse(id: 'c1', title: 'Flutter พื้นฐาน', instructorName: 'Somchai'),
   ];

@@ -411,6 +411,32 @@ exports.getRevenueSummary = onCall(async (request) => {
   return summarize(config, sales.docs, payouts.docs);
 });
 
+// Admin records that a pending payout was paid outside the platform (bank
+// transfer). Nothing is moved here; the reference is kept for audit.
+exports.markPayoutPaid = onCall(async (request) => {
+  requireRole(request, ['admin', 'super_admin']);
+  const { payoutId, reference } = request.data || {};
+  const ref = typeof reference === 'string' ? reference.trim() : '';
+  if (typeof payoutId !== 'string' || !payoutId) throw new HttpsError('invalid-argument', 'payoutId is required.');
+  if (ref.length < 3 || ref.length > 150) throw new HttpsError('invalid-argument', 'A transfer reference (3-150 characters) is required.');
+  const payoutRef = db.collection('payouts').doc(payoutId);
+  await db.runTransaction(async (transaction) => {
+    const snap = await transaction.get(payoutRef);
+    if (!snap.exists) throw new HttpsError('not-found', 'Payout not found.');
+    if (snap.data().status !== 'pending') throw new HttpsError('failed-precondition', 'Payout is not pending.');
+    transaction.update(payoutRef, { status: 'paid', paidAt: FieldValue.serverTimestamp(), reference: ref, paidBy: request.auth.uid });
+    transaction.create(db.collection('audit_logs').doc(), {
+      actorUid: request.auth.uid,
+      action: 'payout_marked_paid',
+      targetType: 'payout',
+      targetId: payoutId,
+      metadata: { amount: snap.data().amount, reference: ref },
+      createdAt: FieldValue.serverTimestamp(),
+    });
+  });
+  return { status: 'paid' };
+});
+
 exports.requestPayout = onCall(async (request) => {
   requireRole(request, ['instructor']);
   const uid = request.auth.uid;
