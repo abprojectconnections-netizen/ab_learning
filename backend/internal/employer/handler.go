@@ -3,6 +3,7 @@ package employer
 import (
 	"context"
 	"net/http"
+	"strconv"
 
 	"github.com/ablearning/api/internal/middleware"
 	"github.com/ablearning/api/internal/platform"
@@ -31,6 +32,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux, guard func(http.Handler) ht
 	mux.Handle("POST /api/v1/employer/jobs", guard(http.HandlerFunc(h.createJob)))
 	mux.Handle("GET /api/v1/employer/applications", guard(http.HandlerFunc(h.applications)))
 	mux.Handle("PUT /api/v1/employer/applications/{id}", guard(http.HandlerFunc(h.updateApplication)))
+	mux.Handle("PUT /api/v1/employer/jobs/{id}", guard(http.HandlerFunc(h.setJobStatus)))
 }
 
 func (h *Handler) dashboard(w http.ResponseWriter, r *http.Request) {
@@ -133,4 +135,83 @@ func (h *Handler) updateApplication(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	platform.WriteJSON(w, http.StatusOK, map[string]string{"status": in.Status})
+}
+
+func (h *Handler) setJobStatus(w http.ResponseWriter, r *http.Request) {
+	userID, ok := userIDFromContext(r.Context())
+	if !ok {
+		platform.WriteError(w, platform.ErrUnauthorized)
+		return
+	}
+	jobID, err := platform.ParseID(r.PathValue("id"), "job")
+	if err != nil {
+		platform.WriteError(w, err)
+		return
+	}
+	var body struct {
+		Status string `json:"status"`
+	}
+	if err := platform.DecodeJSON(r, &body); err != nil {
+		platform.WriteError(w, platform.ErrValidation("invalid JSON body"))
+		return
+	}
+	if err := h.service.SetJobStatus(r.Context(), userID, jobID, body.Status); err != nil {
+		platform.WriteError(w, err)
+		return
+	}
+	platform.WriteJSON(w, http.StatusOK, map[string]string{"status": body.Status})
+}
+
+// RegisterJobBoard mounts the learner-facing job board: the open job list is
+// public; listing your applications and applying need a signed-in user.
+func (h *Handler) RegisterJobBoard(mux *http.ServeMux, signedIn func(http.Handler) http.Handler) {
+	mux.HandleFunc("GET /api/v1/jobs", h.openJobs)
+	mux.Handle("GET /api/v1/me/job-applications", signedIn(http.HandlerFunc(h.myApplications)))
+	mux.Handle("POST /api/v1/jobs/{id}/apply", signedIn(http.HandlerFunc(h.apply)))
+}
+
+func (h *Handler) openJobs(w http.ResponseWriter, r *http.Request) {
+	limit := 100
+	if v, err := strconv.Atoi(r.URL.Query().Get("limit")); err == nil && v > 0 && v <= 200 {
+		limit = v
+	}
+	jobs, err := h.service.OpenJobs(r.Context(), limit)
+	if err != nil {
+		platform.WriteError(w, err)
+		return
+	}
+	platform.WriteJSON(w, http.StatusOK, jobs)
+}
+
+func (h *Handler) myApplications(w http.ResponseWriter, r *http.Request) {
+	userID, ok := userIDFromContext(r.Context())
+	if !ok {
+		platform.WriteError(w, platform.ErrUnauthorized)
+		return
+	}
+	ids, err := h.service.AppliedJobIDs(r.Context(), userID)
+	if err != nil {
+		platform.WriteError(w, err)
+		return
+	}
+	platform.WriteJSON(w, http.StatusOK, map[string]any{"job_ids": ids})
+}
+
+func (h *Handler) apply(w http.ResponseWriter, r *http.Request) {
+	userID, ok := userIDFromContext(r.Context())
+	if !ok {
+		platform.WriteError(w, platform.ErrUnauthorized)
+		return
+	}
+	jobID, err := platform.ParseID(r.PathValue("id"), "job")
+	if err != nil {
+		platform.WriteError(w, err)
+		return
+	}
+	id, err := h.service.Apply(r.Context(), userID, jobID)
+	if err != nil {
+		platform.WriteError(w, err)
+		return
+	}
+	platform.WriteJSON(w, http.StatusCreated, map[string]int64{"application_id": id})
 }

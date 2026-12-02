@@ -37,6 +37,7 @@ type CreateJobInput struct {
 
 type Application struct {
 	ID        int64     `json:"id"`
+	JobID     int64     `json:"job_id"`
 	UserID    int64     `json:"user_id"`
 	Name      string    `json:"name"`
 	Email     string    `json:"email"`

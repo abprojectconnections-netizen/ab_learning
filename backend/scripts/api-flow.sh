@@ -113,6 +113,20 @@ expect "admin cannot change roles" "$(call PUT /admin/users/$L1_ID "$ADM" '{"rol
 expect "admin can change a learner's status" "$(call PUT /admin/users/$L1_ID "$ADM" '{"status":"active"}')" 200
 expect "sales today" "$(call GET /admin/sales/today "$ADM")" 200
 expect "learner cannot read sales" "$(call GET /admin/sales/today "$L1")" 403
+echo "job board..."
+expect "open jobs are public" "$(call GET /jobs)" 200
+JOB=$(jq_ "d[0]['id'] if d else ''")
+if [ -n "$JOB" ]; then
+  expect "applying needs login" "$(call POST /jobs/$JOB/apply)" 401
+  first=$(call POST /jobs/$JOB/apply "$L2")
+  case "$first" in 201|409) echo "ok   apply ($first)";; *) echo "FAIL apply: $first" >&2; cat "$BODY" >&2; exit 1;; esac
+  expect "second application is refused" "$(call POST /jobs/$JOB/apply "$L2")" 409
+  expect "my applications include it" "$(call GET /me/job-applications "$L2")" 200
+  expect "applied job is listed" "$(jq_ "$JOB in d['job_ids']")" True
+fi
+EMP=$(login demo.employer1@example.test)
+expect "learner cannot close jobs" "$(call PUT /employer/jobs/1 "$L1" '{"status":"closed"}')" 403
+expect "invalid job status is refused" "$(call PUT /employer/jobs/1 "$EMP" '{"status":"archived"}')" 400
 
 echo "public curriculum..."
 expect "curriculum is public" "$(call GET /courses/$COURSE_A/curriculum)" 200

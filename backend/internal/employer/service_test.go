@@ -98,3 +98,65 @@ func TestUpdateApplicationNotFound(t *testing.T) {
 		t.Fatalf("status %d, want 404", ae.Status)
 	}
 }
+
+func TestSetJobStatusValidatesBeforeDatabase(t *testing.T) {
+	s := NewService(nil)
+	for _, st := range []string{"", "OPEN", "archived"} {
+		if ae := appErr(t, s.SetJobStatus(context.Background(), 1, 2, st)); ae.Status != 400 {
+			t.Errorf("status %q: got %d", st, ae.Status)
+		}
+	}
+}
+
+func TestSetJobStatusOtherEmployersJobIsNotFound(t *testing.T) {
+	s, mock := newSvc(t)
+	mock.ExpectQuery(employerLookup).WithArgs(int64(1)).
+		WillReturnRows(sqlmock.NewRows([]string{"id", "company_name"}).AddRow(int64(5), "Acme"))
+	mock.ExpectQuery("SELECT employer_id FROM jobs").WithArgs(int64(9)).
+		WillReturnRows(sqlmock.NewRows([]string{"employer_id"}).AddRow(int64(6)))
+	if ae := appErr(t, s.SetJobStatus(context.Background(), 1, 9, "closed")); ae.Status != 404 {
+		t.Fatalf("got %d, want 404", ae.Status)
+	}
+}
+
+func TestApplyRules(t *testing.T) {
+	t.Run("closed job", func(t *testing.T) {
+		s, mock := newSvc(t)
+		mock.ExpectBegin()
+		mock.ExpectQuery("SELECT status FROM jobs").WithArgs(int64(9)).
+			WillReturnRows(sqlmock.NewRows([]string{"status"}).AddRow("closed"))
+		mock.ExpectRollback()
+		if _, err := s.Apply(context.Background(), 1, 9); appErr(t, err).Status != 404 {
+			t.Fatal("closed job must be 404")
+		}
+	})
+	t.Run("second application", func(t *testing.T) {
+		s, mock := newSvc(t)
+		mock.ExpectBegin()
+		mock.ExpectQuery("SELECT status FROM jobs").WillReturnRows(sqlmock.NewRows([]string{"status"}).AddRow("open"))
+		mock.ExpectExec("INSERT IGNORE INTO portfolios").WillReturnResult(sqlmock.NewResult(0, 0))
+		mock.ExpectQuery("SELECT id FROM portfolios").WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(int64(3)))
+		mock.ExpectExec("INSERT IGNORE INTO job_applications").WithArgs(int64(9), int64(1), int64(3)).
+			WillReturnResult(sqlmock.NewResult(0, 0))
+		mock.ExpectRollback()
+		if _, err := s.Apply(context.Background(), 1, 9); appErr(t, err).Status != 409 {
+			t.Fatal("second application must be 409")
+		}
+	})
+	t.Run("first application", func(t *testing.T) {
+		s, mock := newSvc(t)
+		mock.ExpectBegin()
+		mock.ExpectQuery("SELECT status FROM jobs").WillReturnRows(sqlmock.NewRows([]string{"status"}).AddRow("open"))
+		mock.ExpectExec("INSERT IGNORE INTO portfolios").WillReturnResult(sqlmock.NewResult(3, 1))
+		mock.ExpectQuery("SELECT id FROM portfolios").WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(int64(3)))
+		mock.ExpectExec("INSERT IGNORE INTO job_applications").WillReturnResult(sqlmock.NewResult(42, 1))
+		mock.ExpectCommit()
+		id, err := s.Apply(context.Background(), 1, 9)
+		if err != nil || id != 42 {
+			t.Fatalf("Apply = %d, %v", id, err)
+		}
+		if err := mock.ExpectationsWereMet(); err != nil {
+			t.Fatal(err)
+		}
+	})
+}

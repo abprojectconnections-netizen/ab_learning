@@ -98,3 +98,45 @@ func (s *Service) UpdateApplication(ctx context.Context, userID, applicationID i
 	}
 	return nil
 }
+
+func (s *Service) SetJobStatus(ctx context.Context, userID, jobID int64, status string) error {
+	if status != "open" && status != "closed" {
+		return platform.ErrValidation("status must be open or closed")
+	}
+	if err := s.repo.SetJobStatus(ctx, userID, jobID, status); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return platform.ErrNotFound("job not found")
+		}
+		return platform.ErrInternal
+	}
+	return nil
+}
+
+func (s *Service) OpenJobs(ctx context.Context, limit int) ([]OpenJob, error) {
+	jobs, err := s.repo.OpenJobs(ctx, limit)
+	if err != nil {
+		return nil, platform.ErrInternal
+	}
+	return jobs, nil
+}
+
+func (s *Service) AppliedJobIDs(ctx context.Context, userID int64) ([]int64, error) {
+	ids, err := s.repo.AppliedJobIDs(ctx, userID)
+	if err != nil {
+		return nil, platform.ErrInternal
+	}
+	return ids, nil
+}
+
+func (s *Service) Apply(ctx context.Context, userID, jobID int64) (int64, error) {
+	id, err := s.repo.Apply(ctx, userID, jobID)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return 0, platform.ErrNotFound("This position is no longer open.")
+	case errors.Is(err, errAlreadyApplied):
+		return 0, platform.ErrConflict("You have already applied to this job.")
+	case err != nil:
+		return 0, platform.ErrInternal
+	}
+	return id, nil
+}
