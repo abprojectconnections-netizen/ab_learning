@@ -217,6 +217,71 @@ jobs:
         if: always()
         run: kill "$(cat api.pid)" 2>/dev/null || true
 
+  security:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: govulncheck (known vulnerabilities in reachable code)
+        id: vuln
+        continue-on-error: true
+        shell: bash
+        # Output goes to a file only: the Go problem matcher would otherwise
+        # turn call-stack lines into (capped) annotations and hide the IDs.
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./... > govulncheck.txt 2>&1
+      - name: gosec (high severity, medium+ confidence)
+        id: gosec
+        continue-on-error: true
+        shell: bash
+        run: go run github.com/securego/gosec/v2/cmd/gosec@v2.22.5 -quiet -severity high -confidence medium -fmt text ./... > gosec.txt 2>&1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: npm audit (production deps, high+)
+        id: npm
+        continue-on-error: true
+        shell: bash
+        working-directory: .
+        run: |
+          rc=0
+          for d in functions rules-tests; do
+            echo "## $d" >> npm-audit.txt
+            npm audit --prefix "$d" --omit=dev --audit-level=high >> npm-audit.txt 2>&1 || rc=1
+          done
+          cp npm-audit.txt backend/npm-audit.txt
+          exit $rc
+      - name: Report findings
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import re
+          def note(level, title, lines):
+              body = "%0A".join(l.replace("%", "%25") for l in lines[:60]) or "(no output)"
+              print(f"::{level} title={title}::{body}")
+          v = [l for l in open("govulncheck.txt").read().splitlines() if not l.startswith("go: downloading")]
+          keep = [l.strip() for l in v if re.search(r"Vulnerability #|Found in:|Fixed in:|No vulnerabilities|Your code is affected|^Error|go: ", l)]
+          note("warning", "govulncheck", keep or v[-30:])
+          g = [l for l in open("gosec.txt").read().splitlines() if not l.startswith("go: downloading")]
+          keep = [l.strip() for l in g if re.search(r"^\[.+:\d+\]|G\d{3}|Issues|Summary|error", l)]
+          note("warning", "gosec", keep or g[-30:])
+          try:
+              n = open("npm-audit.txt").read().splitlines()
+              keep = [l.strip() for l in n if re.search(r"^## |Severity|vulnerabilit|fix available|^[a-z@][\w@/.-]+  ", l)]
+              note("warning", "npm audit", keep or n[-30:])
+          except FileNotFoundError:
+              pass
+          PY
+          if [ "${{ steps.vuln.outcome }}" = "failure" ] || [ "${{ steps.gosec.outcome }}" = "failure" ] || [ "${{ steps.npm.outcome }}" = "failure" ]; then
+            echo "::error::security scan found issues: govulncheck=${{ steps.vuln.outcome }} gosec=${{ steps.gosec.outcome }} npm=${{ steps.npm.outcome }}"; exit 1
+          fi
+
   firebase:
     runs-on: ubuntu-latest
     steps:
