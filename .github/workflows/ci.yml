@@ -231,28 +231,33 @@ jobs:
       - name: govulncheck (known vulnerabilities in reachable code)
         id: vuln
         continue-on-error: true
-        run: |
-          go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./... 2>&1 | tee govulncheck.txt
-          exit "${PIPESTATUS[0]}"
         shell: bash
+        # Output goes to a file only: the Go problem matcher would otherwise
+        # turn call-stack lines into (capped) annotations and hide the IDs.
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./... > govulncheck.txt 2>&1
       - name: gosec (high severity, medium+ confidence)
         id: gosec
         continue-on-error: true
-        run: |
-          go run github.com/securego/gosec/v2/cmd/gosec@v2.21.4 -quiet -severity high -confidence medium -fmt text ./... 2>&1 | tee gosec.txt
-          exit "${PIPESTATUS[0]}"
         shell: bash
+        run: go run github.com/securego/gosec/v2/cmd/gosec@v2.21.4 -quiet -severity high -confidence medium -fmt text ./... > gosec.txt 2>&1
       - name: Report findings
         if: always()
         shell: bash
         run: |
-          for f in govulncheck.txt gosec.txt; do
-            [ -f "$f" ] || continue
-            body="$(grep -vE '^\s*$' "$f" | head -80 | awk 'BEGIN{ORS="%0A"} {print}')"
-            echo "::warning title=$f::${body}"
-          done
+          python3 - <<'PY'
+          import re
+          def note(level, title, lines):
+              body = "%0A".join(l.replace("%", "%25") for l in lines[:60]) or "(no output)"
+              print(f"::{level} title={title}::{body}")
+          v = open("govulncheck.txt").read().splitlines()
+          keep = [l.strip() for l in v if re.search(r"Vulnerability #|Found in:|Fixed in:|No vulnerabilities|Your code is affected|^Error|go: ", l)]
+          note("warning", "govulncheck", keep or v[-30:])
+          g = open("gosec.txt").read().splitlines()
+          keep = [l.strip() for l in g if re.search(r"^\[.+:\d+\]|G\d{3}|Issues|Summary|error", l)]
+          note("warning", "gosec", keep or g[-30:])
+          PY
           if [ "${{ steps.vuln.outcome }}" = "failure" ] || [ "${{ steps.gosec.outcome }}" = "failure" ]; then
-            echo "::error::security scan found issues (see warnings above)"; exit 1
+            echo "::error::security scan found issues (see govulncheck/gosec warnings)"; exit 1
           fi
 
   firebase:
