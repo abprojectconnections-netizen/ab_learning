@@ -92,4 +92,20 @@ void main() {
     expect(audit.single.actorUid, 'admin@x.test');
     expect(log.last.url.queryParameters['limit'], '200');
   });
+
+  test('payouts list and mark paid with a reference', () async {
+    final (repo, log) = harness((r) async => r.method == 'GET'
+        ? json([
+            {'id': 4, 'instructor_name': 'Nina Sato', 'amount': 1500, 'status': 'pending', 'requested_on': '2026-12-01'},
+            {'id': 3, 'instructor_name': 'Nina Sato', 'amount': 900, 'status': 'paid', 'requested_on': '2026-11-01'},
+          ])
+        : json({'status': 'paid'}));
+    final list = await repo.payouts();
+    expect(list.map((p) => p.isPending), [true, false]);
+    expect(list.first.requestedAt, DateTime(2026, 12, 1));
+    await repo.markPayoutPaid('4', ' TRX-001 ');
+    expect(log.last.url.path, '/api/v1/admin/payouts/4/paid');
+    expect(jsonDecode(log.last.body), {'reference': 'TRX-001'});
+    expect(() => repo.markPayoutPaid('4', 'x'), throwsArgumentError);
+  });
 }

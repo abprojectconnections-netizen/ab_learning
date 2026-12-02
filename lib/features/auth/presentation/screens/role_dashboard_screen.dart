@@ -312,12 +312,60 @@ class _RoleDashboardScreenState extends ConsumerState<RoleDashboardScreen> {
               ]));
         }));
       default:
-        return _panel('ธุรกรรม', 'ยอดขายของวันนี้', ref.watch(salesTodayProvider).when(
-              loading: _loading,
-              error: (e, _) => _error(() => ref.invalidate(salesTodayProvider)),
-              data: (s) => _tile('รายการชำระเงิน', '${s.count} ธุรกรรมวันนี้', '฿${s.total.toStringAsFixed(0)}', Icons.payments_outlined),
-            ));
+        return _panel('ธุรกรรม', 'ยอดขายของวันนี้และการจ่ายเงินผู้สอน', Column(children: [
+          ref.watch(salesTodayProvider).when(
+            loading: _loading,
+            error: (e, _) => _error(() => ref.invalidate(salesTodayProvider)),
+            data: (s) => _tile('รายการชำระเงิน', '${s.count} ธุรกรรมวันนี้', '฿${s.total.toStringAsFixed(0)}', Icons.payments_outlined),
+          ),
+          _asyncList<AdminPayout>(ref.watch(adminPayoutsProvider), (p) {
+            final t = p.requestedAt;
+            final when = t == null ? '' : ' · ขอเมื่อ ${t.day}/${t.month}/${t.year}';
+            return _tile(p.instructorName, '฿${p.amount.toStringAsFixed(2)}$when', p.isPending ? 'รอจ่าย' : 'จ่ายแล้ว',
+                Icons.account_balance_wallet_outlined,
+                trailing: p.isPending
+                    ? TextButton(onPressed: () => _confirmPayout(p), child: const Text('บันทึกว่าจ่ายแล้ว'))
+                    : null);
+          }, empty: 'ยังไม่มีคำขอถอนเงิน'),
+        ]));
     }
+  }
+
+  /// Asks for the bank transfer reference before recording a payout as paid.
+  Future<void> _confirmPayout(AdminPayout p) async {
+    final controller = TextEditingController();
+    final reference = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('บันทึกการจ่ายเงิน'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('${p.instructorName} · ฿${p.amount.toStringAsFixed(2)}'),
+          const SizedBox(height: 8),
+          const Text('ระบบไม่ได้โอนเงินให้ กรุณาโอนเงินก่อนแล้วกรอกเลขอ้างอิงการโอน'),
+          const SizedBox(height: 12),
+          TextField(
+            controller: controller,
+            autofocus: true,
+            maxLength: 150,
+            decoration: const InputDecoration(labelText: 'เลขอ้างอิงการโอน'),
+          ),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('ยกเลิก')),
+          FilledButton(
+            onPressed: () {
+              final v = controller.text.trim();
+              if (v.length >= 3) Navigator.pop(context, v);
+            },
+            child: const Text('บันทึก'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (reference == null) return;
+    await _run(() => ref.read(adminRepositoryProvider).markPayoutPaid(p.id, reference),
+        refresh: [adminPayoutsProvider, auditLogProvider], success: 'บันทึกการจ่ายเงินแล้ว');
   }
 
   Widget _superAdminContent() {
