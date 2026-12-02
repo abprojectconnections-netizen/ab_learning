@@ -217,6 +217,44 @@ jobs:
         if: always()
         run: kill "$(cat api.pid)" 2>/dev/null || true
 
+  security:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: govulncheck (known vulnerabilities in reachable code)
+        id: vuln
+        continue-on-error: true
+        run: |
+          go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./... 2>&1 | tee govulncheck.txt
+          exit "${PIPESTATUS[0]}"
+        shell: bash
+      - name: gosec (high severity, medium+ confidence)
+        id: gosec
+        continue-on-error: true
+        run: |
+          go run github.com/securego/gosec/v2/cmd/gosec@v2.21.4 -quiet -severity high -confidence medium -fmt text ./... 2>&1 | tee gosec.txt
+          exit "${PIPESTATUS[0]}"
+        shell: bash
+      - name: Report findings
+        if: always()
+        shell: bash
+        run: |
+          for f in govulncheck.txt gosec.txt; do
+            [ -f "$f" ] || continue
+            body="$(grep -vE '^\s*$' "$f" | head -80 | awk 'BEGIN{ORS="%0A"} {print}')"
+            echo "::warning title=$f::${body}"
+          done
+          if [ "${{ steps.vuln.outcome }}" = "failure" ] || [ "${{ steps.gosec.outcome }}" = "failure" ]; then
+            echo "::error::security scan found issues (see warnings above)"; exit 1
+          fi
+
   firebase:
     runs-on: ubuntu-latest
     steps:
