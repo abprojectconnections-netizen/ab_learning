@@ -13,3 +13,4 @@ uploads-test/
 !.env.example
 backups/*.sql
 backups/*.sql.gz
+coverage-by-package.txt
