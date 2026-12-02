@@ -13,4 +13,7 @@ func Register(mux *http.ServeMux, guard middleware.Guard, db *sql.DB) {
 	h.RegisterRoutes(mux, func(next http.Handler) http.Handler {
 		return guard.Require(next.ServeHTTP, middleware.RoleEmployer)
 	})
+	h.RegisterJobBoard(mux, func(next http.Handler) http.Handler {
+		return guard.Require(next.ServeHTTP)
+	})
 }

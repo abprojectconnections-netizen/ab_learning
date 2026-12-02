@@ -2,6 +2,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart' as fb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/config/api_config.dart';
+import '../../../../core/network/api_providers.dart';
+import '../../data/rest_recruitment_repository.dart';
 import '../../data/workspace_repositories.dart';
 import '../../domain/workspace_models.dart';
 
@@ -13,7 +16,11 @@ final orgRepositoryProvider = Provider<OrgRepository>((ref) {
   );
 });
 
+/// Go + MySQL API when API_BASE_URL is defined, Firebase otherwise.
 final recruitmentRepositoryProvider = Provider<RecruitmentRepository>((ref) {
+  if (ref.watch(useRestBackendProvider)) {
+    return RestRecruitmentRepository(ref.watch(apiClientProvider));
+  }
   return FirebaseRecruitmentRepository(
     firestore: FirebaseFirestore.instance,
     auth: fb.FirebaseAuth.instance,
