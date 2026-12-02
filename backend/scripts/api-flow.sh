@@ -106,6 +106,21 @@ expect "balance is never negative" "$(jq_ "d['balance'] >= 0 and d['earned'] <= 
 expect "instructor sales list" "$(call GET /instructor/sales "$INS")" 200
 expect "payout above balance is refused" "$(call POST /instructor/payouts "$INS" '{"amount":9999999}')" 422
 
+echo "job board..."
+expect "open jobs are public" "$(call GET /jobs)" 200
+JOB=$(jq_ "d[0]['id'] if d else ''")
+if [ -n "$JOB" ]; then
+  expect "applying needs login" "$(call POST /jobs/$JOB/apply)" 401
+  first=$(call POST /jobs/$JOB/apply "$L2")
+  case "$first" in 201|409) echo "ok   apply ($first)";; *) echo "FAIL apply: $first" >&2; cat "$BODY" >&2; exit 1;; esac
+  expect "second application is refused" "$(call POST /jobs/$JOB/apply "$L2")" 409
+  expect "my applications include it" "$(call GET /me/job-applications "$L2")" 200
+  expect "applied job is listed" "$(jq_ "$JOB in d['job_ids']")" True
+fi
+EMP=$(login demo.employer1@example.test)
+expect "learner cannot close jobs" "$(call PUT /employer/jobs/1 "$L1" '{"status":"closed"}')" 403
+expect "invalid job status is refused" "$(call PUT /employer/jobs/1 "$EMP" '{"status":"archived"}')" 400
+
 echo "public curriculum..."
 expect "curriculum is public" "$(call GET /courses/$COURSE_A/curriculum)" 200
 expect "paid lessons do not leak video urls" "$(jq_ "all(l['is_preview'] or not l['video_url'] for s in d for l in s['lessons'])")" True
