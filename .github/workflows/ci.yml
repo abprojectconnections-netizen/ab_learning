@@ -228,6 +228,11 @@ jobs:
         with:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
+      - name: TEMP resolve go.sum for jwt v5.2.2 (checksum DB verification on)
+        shell: bash
+        run: |
+          go mod download github.com/golang-jwt/jwt/v5 && go mod tidy
+          echo "::warning title=gosum::$(grep golang-jwt go.sum | tr '\n' '|')"
       - name: govulncheck (known vulnerabilities in reachable code)
         id: vuln
         continue-on-error: true
@@ -257,7 +262,7 @@ jobs:
           note("warning", "gosec", keep or g[-30:])
           PY
           if [ "${{ steps.vuln.outcome }}" = "failure" ] || [ "${{ steps.gosec.outcome }}" = "failure" ]; then
-            echo "::error::security scan found issues (see govulncheck/gosec warnings)"; exit 1
+            echo "::error::security scan found issues: govulncheck=${{ steps.vuln.outcome }} gosec=${{ steps.gosec.outcome }}"; exit 1
           fi
 
   firebase:
