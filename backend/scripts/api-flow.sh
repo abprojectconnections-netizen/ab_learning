@@ -128,6 +128,21 @@ EMP=$(login demo.employer1@example.test)
 expect "learner cannot close jobs" "$(call PUT /employer/jobs/1 "$L1" '{"status":"closed"}')" 403
 expect "invalid job status is refused" "$(call PUT /employer/jobs/1 "$EMP" '{"status":"archived"}')" 400
 
+echo "super admin and payouts..."
+SA=$(login superadmin@ablearning.co)
+call GET /me "$SA" >/dev/null
+expect "dev super admin exists" "$(jq_ "d['role']")" SUPER_ADMIN
+expect "super admin can change roles" "$(call PUT /admin/users/$L1_ID "$SA" '{"role":"INSTRUCTOR"}')" 200
+expect "and change them back" "$(call PUT /admin/users/$L1_ID "$SA" '{"role":"LEARNER"}')" 200
+expect "learner cannot list payouts" "$(call GET /admin/payouts "$L1")" 403
+expect "admin lists pending payouts" "$(call GET /admin/payouts?status=pending "$ADM")" 200
+PAYOUT=$(jq_ "d[0]['id'] if d else ''")
+if [ -n "$PAYOUT" ]; then
+  expect "a reference is required" "$(call POST /admin/payouts/$PAYOUT/paid "$ADM" '{}')" 422
+  expect "mark payout paid" "$(call POST /admin/payouts/$PAYOUT/paid "$ADM" '{"reference":"TRX-FLOW-1"}')" 200
+  expect "paying twice is refused" "$(call POST /admin/payouts/$PAYOUT/paid "$ADM" '{"reference":"TRX-FLOW-2"}')" 409
+fi
+
 echo "public curriculum..."
 expect "curriculum is public" "$(call GET /courses/$COURSE_A/curriculum)" 200
 expect "paid lessons do not leak video urls" "$(jq_ "all(l['is_preview'] or not l['video_url'] for s in d for l in s['lessons'])")" True

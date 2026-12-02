@@ -121,3 +121,51 @@ func TestAuthorizeUserChangeRoles(t *testing.T) {
 		t.Fatalf("admin must not change roles: %v", err)
 	}
 }
+
+func TestPayoutValidationBeforeDatabase(t *testing.T) {
+	s := &Service{}
+	if _, err := s.ListPayouts("approved", 10); !errors.Is(err, ErrValidation) {
+		t.Errorf("unknown status: %v", err)
+	}
+	for _, ref := range []string{"", "  ", "ab", strings.Repeat("x", 151)} {
+		if err := s.MarkPayoutPaid(1, 2, MarkPaidRequest{Reference: ref}); !errors.Is(err, ErrValidation) {
+			t.Errorf("reference %q: %v", ref, err)
+		}
+	}
+}
+
+func TestMarkPayoutPaidStates(t *testing.T) {
+	cases := map[string]struct {
+		rows *sqlmock.Rows
+		want error
+	}{
+		"missing":      {sqlmock.NewRows([]string{"status", "amount"}), ErrNotFound},
+		"already paid": {sqlmock.NewRows([]string{"status", "amount"}).AddRow("paid", 500.0), ErrState},
+	}
+	for name, c := range cases {
+		db, mock, _ := sqlmock.New()
+		mock.ExpectBegin()
+		mock.ExpectQuery("FROM creator_payouts WHERE id = \\? FOR UPDATE").WithArgs(int64(4)).WillReturnRows(c.rows)
+		mock.ExpectRollback()
+		if err := NewService(NewRepository(db)).MarkPayoutPaid(4, 1, MarkPaidRequest{Reference: "TRX-001"}); !errors.Is(err, c.want) {
+			t.Errorf("%s: got %v, want %v", name, err, c.want)
+		}
+		db.Close()
+	}
+
+	db, mock, _ := sqlmock.New()
+	defer db.Close()
+	mock.ExpectBegin()
+	mock.ExpectQuery("FROM creator_payouts WHERE id = \\? FOR UPDATE").
+		WillReturnRows(sqlmock.NewRows([]string{"status", "amount"}).AddRow("pending", 500.0))
+	mock.ExpectExec("UPDATE creator_payouts SET status = 'paid'").WithArgs(int64(4)).WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec("INSERT INTO audit_logs").WithArgs(int64(1), "payout.mark_paid", "creator_payout", int64(4), sqlmock.AnyArg()).
+		WillReturnResult(sqlmock.NewResult(1, 1))
+	mock.ExpectCommit()
+	if err := NewService(NewRepository(db)).MarkPayoutPaid(4, 1, MarkPaidRequest{Reference: "TRX-001"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}
