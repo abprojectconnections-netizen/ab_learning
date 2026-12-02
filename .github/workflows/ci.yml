@@ -228,11 +228,6 @@ jobs:
         with:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
-      - name: TEMP resolve go.sum for jwt v5.2.2 (checksum DB verification on)
-        shell: bash
-        run: |
-          go mod download github.com/golang-jwt/jwt/v5 && go mod tidy
-          echo "::warning title=gosum::$(grep golang-jwt go.sum | tr '\n' '|')"
       - name: govulncheck (known vulnerabilities in reachable code)
         id: vuln
         continue-on-error: true
