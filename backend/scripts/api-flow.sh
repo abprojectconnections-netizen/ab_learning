@@ -128,6 +128,19 @@ EMP=$(login demo.employer1@example.test)
 expect "learner cannot close jobs" "$(call PUT /employer/jobs/1 "$L1" '{"status":"closed"}')" 403
 expect "invalid job status is refused" "$(call PUT /employer/jobs/1 "$EMP" '{"status":"archived"}')" 400
 
+echo "corporate workspace..."
+CA=$(login demo.corpadmin@example.test)
+expect "learner is not corporate staff" "$(call GET /corporate/me "$L1")" 403
+expect "corporate admin membership" "$(call GET /corporate/me "$CA")" 200
+expect "membership role" "$(jq_ "d['role_in_org']")" admin
+expect "draft path without courses" "$(call POST /corporate/learning-paths "$CA" '{"name":"Flow draft path","goal":"test","course_ids":[],"status":"draft"}')" 201
+PATH_ID=$(jq_ "d['id']")
+expect "active path needs courses" "$(call POST /corporate/learning-paths "$CA" '{"name":"No courses","course_ids":[]}')" 422
+expect "archive the draft" "$(call PUT /corporate/learning-paths/$PATH_ID "$CA" '{"status":"archived"}')" 200
+expect "invalid path status" "$(call PUT /corporate/learning-paths/$PATH_ID "$CA" '{"status":"published"}')" 422
+expect "employee paths" "$(call GET /me/learning-paths "$L1")" 200
+expect "archived path is hidden from employees" "$(jq_ "all(p['id'] != $PATH_ID for p in d)")" True
+
 echo "public curriculum..."
 expect "curriculum is public" "$(call GET /courses/$COURSE_A/curriculum)" 200
 expect "paid lessons do not leak video urls" "$(jq_ "all(l['is_preview'] or not l['video_url'] for s in d for l in s['lessons'])")" True
