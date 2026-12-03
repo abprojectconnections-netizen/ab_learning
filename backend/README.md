@@ -7,7 +7,7 @@ Instructor, Corporate, Employer, and Administration MVP workflows.
 ## Run locally
 
 ```bash
-make up          # creates .env with random secrets, starts MySQL + API + MinIO
+make up          # creates .env with random secrets, starts MySQL + API (MinIO: --profile minio)
 make smoke       # health, login, /me, public catalog against the running API
 ```
 

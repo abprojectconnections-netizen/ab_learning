@@ -1,6 +1,6 @@
 <#
   Runs the whole app locally against the LOCAL MySQL database (Go API + MySQL
-  + MinIO in Docker). The Flutter app talks to the API through API_BASE_URL.
+  in Docker). The Flutter app talks to the API through API_BASE_URL.
 
   Sign-in (-Auth):
     firebase (default)  Firebase Authentication of -FirebaseProject, then the ID
@@ -99,8 +99,8 @@ $webPort = if ($origin -match ':(\d+)$') { $Matches[1] } else { '56901' }
 $apiPort = EnvValue $envFile 'API_HOST_PORT'
 if (-not $apiPort) { $apiPort = '8080' }
 
-# ---- Start MySQL + API + MinIO --------------------------------------------
-Step 'Starting MySQL, API and MinIO (docker compose)'
+# ---- Start MySQL + API -----------------------------------------------------
+Step 'Starting MySQL and the API (docker compose)'
 Push-Location $backend
 try {
   docker compose up --build -d
