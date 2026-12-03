@@ -59,7 +59,7 @@ signed video URLs need the functions service account to hold
 6. Create accounts by signing up in the app, then grant the first Super Admin with `functions/bootstrap_superadmin.js` using `GCLOUD_PROJECT=absmart-dev` and Application Default Credentials (`gcloud auth application-default login`).
 
 
-## Demo data for testing every menu (emulator only)
+## Demo data for testing every menu
 
 With the Auth and Firestore emulators running:
 
@@ -70,9 +70,40 @@ $env:GCLOUD_PROJECT="demo-ab-learning"
 npm run seed:demo --prefix functions
 ```
 
-Creates 20-30 records per menu (categories, courses with lessons and quizzes, enrollments, sales, payouts,
-reviews, certificates, notifications, jobs and applications, organization members, learning paths,
-instructor applications, audit logs) plus 25 learners (`learner01@demo.test` ... `learner25@demo.test`),
-5 instructors (`instructor@demo.test`, `instructor02..05@demo.test`) and 3 employers. Password for all demo
-accounts is `Demo#12345`. IDs are deterministic, so the script is safe to re-run. It refuses to run unless
-both emulator hosts are set.
+Creates about 40 records per menu for every role (about 2,000 documents). Each main role account also gets its own data:
+
+| Account | Its own data |
+|---|---|
+| `learner@demo.test` | 40 enrolled courses (20 completed, with certificates), payments, reviews, 5 job applications, 40 notifications |
+| `instructor@demo.test` | 22 courses, about 50 sales, 40 payouts, 40 notifications |
+| `corpadmin@demo.test`, `corpmanager@demo.test` | Demo Company: 43 members, 40 learning paths, 40 notifications each |
+| `employer@demo.test` | 40 job postings, about 55 applications, 40 notifications |
+| `admin@demo.test`, `superadmin@demo.test` | 6 courses pending review, 40 instructor applications, 50 payouts, 40 audit log entries, 40 notifications each |
+
+It also adds 40 learners (`learner01..40@demo.test`), 4 more instructors and 2 more employers. All demo accounts use the password `Demo#12345`.
+
+Re-running is safe: IDs are deterministic (`demo-*`) and the script only merges, never deletes.
+
+The script refuses to run unless the emulator hosts are set, or unless a real project is confirmed (next section).
+
+## Test deployment to a real Firebase project (owner-approved)
+
+`absmart-350e5` was approved on 2026-12-03 as the test project. One command builds the web app, deploys hosting, rules, indexes, storage and functions, then seeds the demo data:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/deploy-test.ps1 -Project absmart-350e5 -Seed -ServiceAccountKey C:\keys\absmart-sa.json
+```
+
+- **Before the first run:**
+  - `firebase login`.
+  - Enable Email/Password sign-in.
+  - Register a Web app in the project.
+  - Download a service account key (Project settings → Service accounts) to a folder outside the repo.
+- **Options:**
+  - `-SkipFunctions` if the project is not on the Blaze plan.
+  - `-SeedOnly` to reseed without rebuilding.
+  - `-WebAppId` if the project has more than one Web app.
+- **Stripe secrets:** if the deploy asks for them, enter Stripe test values only.
+- **Payments:** the mock payment works only in `-dev` projects. On this project, buying a course needs Stripe test mode. The seed already contains purchased courses.
+- **Shared rules:** Firestore and Storage rules apply to every app in the project.
+- **Public password:** the demo password is public in this repository. Anyone who has it can sign in to the demo accounts, including admin and super admin. Never seed a production project.
