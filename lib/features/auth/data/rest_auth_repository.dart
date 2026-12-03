@@ -70,6 +70,28 @@ class RestAuthRepository implements AuthRepository {
     return _startSession(res.body);
   }
 
+  /// Exchanges a Firebase ID token for an API session
+  /// (POST /api/v1/auth/firebase). The role comes from the API (MySQL).
+  /// [firstName]/[lastName] are used only when the API creates the account.
+  Future<AppUser> signInWithFirebaseToken(
+    String idToken, {
+    String? firstName,
+    String? lastName,
+  }) async {
+    final res = await _api.post(
+      '/api/v1/auth/firebase',
+      body: {
+        'id_token': idToken,
+        if (firstName != null && firstName.trim().isNotEmpty)
+          'first_name': firstName.trim(),
+        if (lastName != null && lastName.trim().isNotEmpty)
+          'last_name': lastName.trim(),
+      },
+      authenticated: false,
+    );
+    return _startSession(res.body);
+  }
+
   @override
   Future<AppUser> register({
     required String email,

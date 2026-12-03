@@ -19,6 +19,7 @@ import (
 	"github.com/ablearning/api/internal/courses"
 	"github.com/ablearning/api/internal/database"
 	"github.com/ablearning/api/internal/employer"
+	"github.com/ablearning/api/internal/firebaseauth"
 	"github.com/ablearning/api/internal/home"
 	"github.com/ablearning/api/internal/httpx"
 	"github.com/ablearning/api/internal/instructor"
@@ -97,6 +98,17 @@ func main() {
 		})
 	} else {
 		log.Printf("auth: no email sender configured; password reset emails are not delivered")
+	}
+	switch {
+	case cfg.FirebaseProjectID == "":
+		log.Printf("auth: FIREBASE_PROJECT_ID not set; Firebase sign-in is disabled")
+	case cfg.FirebaseAuthEmulatorHost != "":
+		authSvc.WithFirebase(firebaseauth.EmulatorVerifier{ProjectID: cfg.FirebaseProjectID})
+		log.Printf("auth: Firebase sign-in via the AUTH EMULATOR (%s) for project %s; unsigned tokens accepted (dev/test only)",
+			cfg.FirebaseAuthEmulatorHost, cfg.FirebaseProjectID)
+	default:
+		authSvc.WithFirebase(firebaseauth.NewGoogleVerifier(cfg.FirebaseProjectID, nil))
+		log.Printf("auth: Firebase sign-in enabled for project %s", cfg.FirebaseProjectID)
 	}
 	auth.Register(mux, guard, authSvc)
 	notification.Register(mux, guard, notification.NewRepository(db))

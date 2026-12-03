@@ -32,6 +32,31 @@ accounts; they all use the password `Password123!`:
 These accounts are for local development only. The API refuses `SEED_DEV` in
 staging and production.
 
+## Sign in with Firebase (optional)
+
+With `FIREBASE_PROJECT_ID` set, the app can sign in with Firebase
+Authentication and exchange the Firebase ID token for an API session:
+
+```
+POST /api/v1/auth/firebase   {"id_token": "<Firebase ID token>", "first_name": "...", "last_name": "..."}
+→ 200 {access_token, refresh_token, user}   (same as /auth/login)
+```
+
+- The token is verified against Google's certificates (RS256, `aud`/`iss` =
+  the project, `exp`/`iat`/`auth_time`).
+- Roles always come from MySQL. A Firebase user already linked
+  (`users.firebase_uid`) signs in; otherwise an account with the same email is
+  linked **only if Firebase reports the email as verified** (else 403); otherwise
+  a new LEARNER account is created.
+- 401 invalid token, 403 unverified email / suspended, 409 account linked to a
+  different Firebase user, 503 `FIREBASE_PROJECT_ID` not set.
+- `FIREBASE_AUTH_EMULATOR_HOST` accepts unsigned Auth Emulator tokens; it is
+  refused in staging and production.
+
+Locally on Windows: `powershell -ExecutionPolicy Bypass -File scripts/dev-mysql.ps1`
+(add `-SeedFirebaseAccounts -ServiceAccountKey <key>` once to create the
+`*@ablearning.co` users in Firebase).
+
 ## Connect Flutter
 
 By default, Flutter uses the real API at `http://localhost:8080/api/v1`.

@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../domain/auth_failure.dart';
 import '../providers/auth_providers.dart';
 import '../../../../core/router/route_paths.dart';
 import '../../../../core/widgets/app_button.dart';
@@ -46,6 +47,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             lastName: _lastCtrl.text,
           );
       // if (mounted) context.go(RoutePaths.home);
+    } on AuthFailure catch (e) {
+      setState(() => _error = 'สมัครสมาชิกไม่สำเร็จ: ${e.message}');
     } catch (e) {
       setState(() => _error = 'สมัครสมาชิกไม่สำเร็จ: $e');
     } finally {
