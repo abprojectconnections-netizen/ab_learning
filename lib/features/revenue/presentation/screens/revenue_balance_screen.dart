@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../providers/payout_providers.dart';
+import '../../../../core/config/api_config.dart';
 import '../../../../core/widgets/error_state.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/router/route_paths.dart';
@@ -24,6 +25,10 @@ class _RevenueBalanceScreenState extends ConsumerState<RevenueBalanceScreen> {
       await ref.read(payoutRepositoryProvider).requestPayout(balance);
       ref.invalidate(revenueSummaryProvider);
       ref.invalidate(payoutHistoryProvider);
+      if (mounted && kMockCloudFunctions) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('จำลองคำขอถอนเงินแล้ว (ยังไม่ได้บันทึกจริง)')));
+      }
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

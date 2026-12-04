@@ -23,3 +23,10 @@ const String kAuthProvider = String.fromEnvironment('AUTH_PROVIDER');
 final useFirebaseLoginProvider = Provider<bool>((ref) =>
     ref.watch(useRestBackendProvider) &&
     kAuthProvider.trim().toLowerCase() == 'firebase');
+
+/// TEST deployments without Cloud Functions (e.g. Firebase Spark plan): the
+/// screens that normally call a function compute the same result from the
+/// Firestore data the user may read, and actions are simulated in memory
+/// only. Every such screen shows a "simulation mode" banner.
+/// Supplied with --dart-define=MOCK_CLOUD_FUNCTIONS=true. Never in production.
+const bool kMockCloudFunctions = bool.fromEnvironment('MOCK_CLOUD_FUNCTIONS');

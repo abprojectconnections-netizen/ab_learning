@@ -1,6 +1,7 @@
 // lib/features/revenue/data/payout_repository.dart
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
+import '../../../core/functions/cloud_callables.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../domain/payout_model.dart';
 
@@ -16,13 +17,14 @@ class FirebasePayoutRepository implements PayoutRepository {
     required FirebaseFirestore firestore,
     required FirebaseAuth auth,
     required FirebaseFunctions functions,
+    CloudCallables? callables,
   })  : _firestore = firestore,
         _auth = auth,
-        _functions = functions;
+        _callables = callables ?? FirebaseCloudCallables(functions);
 
   final FirebaseFirestore _firestore;
   final FirebaseAuth _auth;
-  final FirebaseFunctions _functions;
+  final CloudCallables _callables;
 
   String get _uid {
     final uid = _auth.currentUser?.uid;
@@ -32,10 +34,7 @@ class FirebasePayoutRepository implements PayoutRepository {
 
   @override
   Future<RevenueSummary> getSummary() async {
-    final response = await _functions
-        .httpsCallable('getRevenueSummary')
-        .call<Map<Object?, Object?>>();
-    final d = response.data;
+    final d = await _callables.call('getRevenueSummary');
     double n(String k) => (d[k] as num?)?.toDouble() ?? 0;
     return RevenueSummary(
       gross: n('gross'),
@@ -48,7 +47,7 @@ class FirebasePayoutRepository implements PayoutRepository {
 
   @override
   Future<void> requestPayout(double amount) async {
-    await _functions.httpsCallable('requestPayout').call({'amount': amount});
+    await _callables.call('requestPayout', {'amount': amount});
   }
 
   @override

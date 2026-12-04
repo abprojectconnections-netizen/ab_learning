@@ -2,6 +2,7 @@
 import 'dart:io' show File;
 import 'dart:typed_data';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../../core/functions/cloud_callables.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -41,13 +42,14 @@ class FirebaseVideoUploadRepository implements VideoUploadRepository {
     required FirebaseFirestore firestore,
     required FirebaseStorage storage,
     required FirebaseFunctions functions,
+    CloudCallables? callables,
   })  : _firestore = firestore,
         _storage = storage,
-        _functions = functions;
+        _callables = callables ?? FirebaseCloudCallables(functions);
 
   final FirebaseFirestore _firestore;
   final FirebaseStorage _storage;
-  final FirebaseFunctions _functions;
+  final CloudCallables _callables;
 
   DocumentReference<Map<String, dynamic>> _lesson(String courseId, String lessonId) =>
       _firestore.collection('courses').doc(courseId).collection('lessons').doc(lessonId);
@@ -91,9 +93,8 @@ class FirebaseVideoUploadRepository implements VideoUploadRepository {
 
   @override
   Future<String> getVideoAccessUrl(String courseId, String lessonId) async {
-    final response = await _functions
-        .httpsCallable('getVideoAccessUrl')
-        .call<Map<Object?, Object?>>({'courseId': courseId, 'lessonId': lessonId});
-    return response.data['url'] as String;
+    final data = await _callables
+        .call('getVideoAccessUrl', {'courseId': courseId, 'lessonId': lessonId});
+    return data['url'] as String;
   }
 }
