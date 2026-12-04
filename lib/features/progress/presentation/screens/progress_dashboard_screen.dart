@@ -9,6 +9,7 @@ import '../../../../core/widgets/progress_bar.dart';
 import '../../../../core/router/route_paths.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/widgets/course_thumbnail.dart';
 
 class ProgressDashboardScreen extends ConsumerWidget {
   const ProgressDashboardScreen({super.key});
@@ -38,7 +39,7 @@ class ProgressDashboardScreen extends ConsumerWidget {
                 margin: const EdgeInsets.only(bottom: AppSpacing.md),
                 child: ListTile(
                   contentPadding: const EdgeInsets.all(AppSpacing.md),
-                  leading: Image.network(item.thumbnailUrl, width: 80, height: 60, fit: BoxFit.cover),
+                  leading: CourseThumbnail(url: item.thumbnailUrl, seed: item.title, width: 80, height: 60, iconSize: 24),
                   title: Text(item.title, style: AppTextStyles.bodyLarge),
                   subtitle: Padding(
                     padding: const EdgeInsets.only(top: AppSpacing.sm),
