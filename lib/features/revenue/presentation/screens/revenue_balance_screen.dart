@@ -5,7 +5,6 @@ import 'package:go_router/go_router.dart';
 import '../providers/payout_providers.dart';
 import '../../../../core/config/api_config.dart';
 import '../../../../core/widgets/error_state.dart';
-import '../../../../core/widgets/mock_mode_banner.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/router/route_paths.dart';
 import '../../../../core/theme/app_spacing.dart';
@@ -48,9 +47,7 @@ class _RevenueBalanceScreenState extends ConsumerState<RevenueBalanceScreen> {
         title: const Text('รายได้'),
         actions: [IconButton(icon: const Icon(Icons.history), onPressed: () => context.push(RoutePaths.payoutHistory))],
       ),
-      body: Column(children: [
-        const MockModeBanner(),
-        Expanded(child: balanceAsync.when(
+      body: balanceAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, st) => AppErrorState(message: 'โหลดยอดเงินไม่สำเร็จ', onRetry: () => ref.invalidate(revenueSummaryProvider)),
         data: (summary) {
@@ -82,8 +79,7 @@ class _RevenueBalanceScreenState extends ConsumerState<RevenueBalanceScreen> {
             ),
           );
         },
-      )),
-      ]),
+      ),
     );
   }
 }

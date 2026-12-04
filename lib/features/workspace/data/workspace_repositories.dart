@@ -1,6 +1,7 @@
 // lib/features/workspace/data/workspace_repositories.dart
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
+import '../../../core/functions/cloud_callables.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../domain/workspace_models.dart';
 
@@ -37,13 +38,14 @@ class FirebaseOrgRepository implements OrgRepository {
     required FirebaseFirestore firestore,
     required FirebaseAuth auth,
     required FirebaseFunctions functions,
+    CloudCallables? callables,
   })  : _db = firestore,
         _auth = auth,
-        _functions = functions;
+        _callables = callables ?? FirebaseCloudCallables(functions);
 
   final FirebaseFirestore _db;
   final FirebaseAuth _auth;
-  final FirebaseFunctions _functions;
+  final CloudCallables _callables;
 
   OrgMember _member(Map<String, dynamic> d) => OrgMember(
         orgId: d['orgId'] as String? ?? '',
@@ -80,9 +82,8 @@ class FirebaseOrgRepository implements OrgRepository {
 
   @override
   Future<void> addMember(String email, {bool manager = false}) async {
-    await _functions
-        .httpsCallable('addOrgMember')
-        .call({'email': email, 'role': manager ? 'manager' : 'member'});
+    await _callables.call(
+        'addOrgMember', {'email': email, 'role': manager ? 'manager' : 'member'});
   }
 
   @override
@@ -165,10 +166,8 @@ class FirebaseOrgRepository implements OrgRepository {
 
   @override
   Future<List<TeamMemberProgress>> teamProgress() async {
-    final response = await _functions
-        .httpsCallable('getOrgTeamProgress')
-        .call<Map<Object?, Object?>>();
-    final rows = (response.data['members'] as List<Object?>? ?? const [])
+    final data = await _callables.call('getOrgTeamProgress');
+    final rows = (data['members'] as List<Object?>? ?? const [])
         .cast<Map<Object?, Object?>>();
     return rows
         .map((r) => TeamMemberProgress(
@@ -290,13 +289,14 @@ class FirebaseAdminRepository implements AdminRepository {
     required FirebaseFirestore firestore,
     required FirebaseAuth auth,
     required FirebaseFunctions functions,
+    CloudCallables? callables,
   })  : _db = firestore,
         _auth = auth,
-        _functions = functions;
+        _callables = callables ?? FirebaseCloudCallables(functions);
 
   final FirebaseFirestore _db;
   final FirebaseAuth _auth;
-  final FirebaseFunctions _functions;
+  final CloudCallables _callables;
 
   @override
   Future<List<AdminUser>> users() async {
@@ -315,14 +315,12 @@ class FirebaseAdminRepository implements AdminRepository {
 
   @override
   Future<void> setUserStatus(String uid, String status) async {
-    await _functions
-        .httpsCallable('adminSetUserStatus')
-        .call({'uid': uid, 'status': status});
+    await _callables.call('adminSetUserStatus', {'uid': uid, 'status': status});
   }
 
   @override
   Future<void> setUserRole(String uid, String role) async {
-    await _functions.httpsCallable('setUserRole').call({'uid': uid, 'role': role});
+    await _callables.call('setUserRole', {'uid': uid, 'role': role});
   }
 
   @override
@@ -345,9 +343,8 @@ class FirebaseAdminRepository implements AdminRepository {
 
   @override
   Future<void> approveInstructorApplication(String applicationId) async {
-    await _functions
-        .httpsCallable('approveInstructorApplication')
-        .call({'applicationId': applicationId});
+    await _callables
+        .call('approveInstructorApplication', {'applicationId': applicationId});
   }
 
   @override

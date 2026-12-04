@@ -2,6 +2,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/functions/cloud_callables.dart';
 import '../../../../core/config/api_config.dart';
 import '../../../../core/network/api_providers.dart';
 import '../../data/quiz_repository.dart';
@@ -16,6 +17,7 @@ final quizRepositoryProvider = Provider<QuizRepository>((ref) {
   return FirebaseQuizRepository(
     firestore: FirebaseFirestore.instance,
     functions: FirebaseFunctions.instance,
+    callables: ref.watch(cloudCallablesProvider),
   );
 });
 

@@ -1,5 +1,6 @@
 // lib/features/payment/presentation/providers/order_providers.dart
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/functions/cloud_callables.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart' as fb;
@@ -19,6 +20,7 @@ final orderRepositoryProvider = Provider<OrderRepository>((ref) {
     firestore: FirebaseFirestore.instance,
     auth: fb.FirebaseAuth.instance,
     functions: FirebaseFunctions.instance,
+    callables: ref.watch(cloudCallablesProvider),
   );
 });
 

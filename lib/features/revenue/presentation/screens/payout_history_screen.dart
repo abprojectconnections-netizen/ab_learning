@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/payout_providers.dart';
 import '../../domain/payout_model.dart';
-import '../../../../core/widgets/mock_mode_banner.dart';
 import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/error_state.dart';
 import '../../../../core/widgets/status_badge.dart';
@@ -17,9 +16,7 @@ class PayoutHistoryScreen extends ConsumerWidget {
     final historyAsync = ref.watch(payoutHistoryProvider);
     return Scaffold(
       appBar: AppBar(title: const Text('ประวัติการถอนเงิน')),
-      body: Column(children: [
-        const MockModeBanner(),
-        Expanded(child: historyAsync.when(
+      body: historyAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, st) => AppErrorState(message: 'โหลดประวัติไม่สำเร็จ', onRetry: () => ref.invalidate(payoutHistoryProvider)),
         data: (history) {
@@ -45,8 +42,7 @@ class PayoutHistoryScreen extends ConsumerWidget {
             },
           );
         },
-      )),
-      ]),
+      ),
     );
   }
 }

@@ -1,6 +1,7 @@
 // lib/features/profile/data/profile_repository.dart
 import 'dart:typed_data';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../../core/functions/cloud_callables.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
@@ -53,15 +54,16 @@ class FirebaseProfileRepository implements ProfileRepository {
     required FirebaseAuth auth,
     required FirebaseStorage storage,
     required FirebaseFunctions functions,
+    CloudCallables? callables,
   })  : _firestore = firestore,
         _auth = auth,
         _storage = storage,
-        _functions = functions;
+        _callables = callables ?? FirebaseCloudCallables(functions);
 
   final FirebaseFirestore _firestore;
   final FirebaseAuth _auth;
   final FirebaseStorage _storage;
-  final FirebaseFunctions _functions;
+  final CloudCallables _callables;
 
   User get _user {
     final user = _auth.currentUser;
@@ -115,7 +117,7 @@ class FirebaseProfileRepository implements ProfileRepository {
   @override
   Future<void> deleteMyAccount() async {
     try {
-      await _functions.httpsCallable('deleteMyAccount').call({'confirm': 'DELETE'});
+      await _callables.call('deleteMyAccount', {'confirm': 'DELETE'});
     } on FirebaseFunctionsException catch (e) {
       if (e.code == 'failed-precondition') {
         throw AccountDeletionBlocked(e.message ?? 'Account cannot be deleted yet.');
