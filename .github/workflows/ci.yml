@@ -139,9 +139,11 @@ jobs:
           go build -o bin/seed ./cmd/seed
           ./bin/seed | tee seed1.log
           grep -q "demo data loaded" seed1.log
+          grep -q "main account data loaded" seed1.log
           MYSQL_DATABASE=ab_test sh scripts/verify-seed.sh
           ./bin/seed | tee seed2.log
-          grep -q "already present" seed2.log
+          grep -q "demo data already present" seed2.log
+          grep -q "main account data already present" seed2.log
           # Demo accounts can sign in (the API's own password hashing).
           export JWT_SECRET="$(openssl rand -hex 32)"
           PORT=8082 ./bin/api > api-demo.log 2>&1 &
