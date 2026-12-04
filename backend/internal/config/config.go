@@ -34,6 +34,12 @@ type Config struct {
 	// CheckoutReturnOrigins are the app origins a hosted payment page may
 	// return to (comma separated). Defaults to CORS_ALLOW_ORIGIN.
 	CheckoutReturnOrigins []string
+	// FirebaseProjectID enables POST /api/v1/auth/firebase: Firebase ID
+	// tokens of this project are exchanged for API sessions. Empty disables it.
+	FirebaseProjectID string
+	// FirebaseAuthEmulatorHost accepts unsigned Auth Emulator tokens instead of
+	// Google-signed ones. Only allowed for APP_ENV dev/test.
+	FirebaseAuthEmulatorHost string
 }
 
 func Load() Config {
@@ -63,6 +69,8 @@ func Load() Config {
 		StripeSecretKey:      os.Getenv("STRIPE_SECRET_KEY"),
 		StripeAPIBase:        os.Getenv("STRIPE_API_BASE"),
 	}
+	c.FirebaseProjectID = strings.TrimSpace(os.Getenv("FIREBASE_PROJECT_ID"))
+	c.FirebaseAuthEmulatorHost = strings.TrimSpace(os.Getenv("FIREBASE_AUTH_EMULATOR_HOST"))
 	c.CheckoutReturnOrigins = splitList(get("CHECKOUT_RETURN_ORIGINS", c.CORSAllowOrigin))
 	if c.JWTSecret == "" {
 		if c.Env == "production" || c.Env == "staging" {
@@ -101,6 +109,9 @@ func (c Config) Validate() error {
 	}
 	if c.Env != "staging" && c.Env != "production" {
 		return nil
+	}
+	if c.FirebaseAuthEmulatorHost != "" {
+		return fmt.Errorf("FIREBASE_AUTH_EMULATOR_HOST must not be set in staging and production (unsigned tokens)")
 	}
 	if len(c.PaymentWebhookSecret) < 32 {
 		return fmt.Errorf("PAYMENT_WEBHOOK_SECRET must contain at least 32 characters in staging and production")

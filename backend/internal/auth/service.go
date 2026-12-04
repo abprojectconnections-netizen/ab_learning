@@ -8,6 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/ablearning/api/internal/firebaseauth"
 	"github.com/ablearning/api/internal/security"
 )
 
@@ -23,9 +24,10 @@ var (
 )
 
 type Service struct {
-	repo   *Repository
-	secret string
-	notify ResetNotifier
+	repo     *Repository
+	secret   string
+	notify   ResetNotifier
+	firebase firebaseauth.Verifier
 }
 
 func NewService(repo *Repository, secret string) *Service {

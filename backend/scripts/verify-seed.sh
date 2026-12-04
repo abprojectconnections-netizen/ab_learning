@@ -40,4 +40,32 @@ check "audit log"              "SELECT COUNT(*) FROM audit_logs" 20
 orphans=$($M -e "SELECT COUNT(*) FROM orders o LEFT JOIN payments p ON p.order_id=o.id WHERE o.order_code LIKE 'DEMO-ORD-%' AND p.id IS NULL")
 [ "$orphans" = "0" ] || { echo "FAIL orders without payments: $orphans" >&2; exit 1; }
 echo "ok   every demo order has a payment"
+# Main local accounts (*@ablearning.co, SEED_DEV=true): every menu has data.
+main=$($M -e "SELECT COUNT(*) FROM users WHERE email='learner@ablearning.co'")
+if [ "$main" -gt 0 ]; then
+  U="SELECT id FROM users WHERE email="
+  INSTR="SELECT i.id FROM instructors i JOIN users u ON u.id=i.user_id WHERE u.email='instructor@ablearning.co'"
+  ORG="SELECT organization_id FROM organization_users WHERE user_id=($U'corpadmin@ablearning.co') ORDER BY id LIMIT 1"
+  EMP="SELECT e.id FROM employers e JOIN users u ON u.id=e.user_id WHERE u.email='employer@ablearning.co'"
+  check "main: instructor courses"     "SELECT COUNT(*) FROM courses WHERE instructor_id=($INSTR)" 20
+  check "main: instructor sales"       "SELECT COUNT(*) FROM order_items oi JOIN orders o ON o.id=oi.order_id JOIN courses c ON c.id=oi.course_id WHERE c.instructor_id=($INSTR) AND o.status IN ('paid','pending','refunded')" 20
+  check "main: instructor payouts"     "SELECT COUNT(*) FROM creator_payouts WHERE instructor_id=($INSTR)" 12
+  check "main: learner enrollments"    "SELECT COUNT(*) FROM enrollments WHERE user_id=($U'learner@ablearning.co')" 20
+  check "main: learner certificates"   "SELECT COUNT(*) FROM certificates c JOIN enrollments e ON e.id=c.enrollment_id WHERE e.user_id=($U'learner@ablearning.co')" 8
+  check "main: learner orders"         "SELECT COUNT(*) FROM orders WHERE user_id=($U'learner@ablearning.co')" 15
+  check "main: learner applications"   "SELECT COUNT(*) FROM job_applications WHERE user_id=($U'learner@ablearning.co')" 5
+  check "main: org employees"          "SELECT COUNT(*) FROM organization_users WHERE organization_id=($ORG)" 25
+  check "main: org learning paths"     "SELECT COUNT(*) FROM learning_paths WHERE organization_id=($ORG)" 15
+  check "main: org path assignments"   "SELECT COUNT(*) FROM learning_path_assignments a JOIN learning_paths lp ON lp.id=a.learning_path_id WHERE lp.organization_id=($ORG)" 20
+  check "main: employer jobs"          "SELECT COUNT(*) FROM jobs WHERE employer_id=($EMP)" 20
+  check "main: employer applications"  "SELECT COUNT(*) FROM job_applications a JOIN jobs j ON j.id=a.job_id WHERE j.employer_id=($EMP)" 20
+  check "main: pending instructors"    "SELECT COUNT(*) FROM instructors i JOIN users u ON u.id=i.user_id WHERE i.verified_at IS NULL AND u.status='active'" 5
+  check "main: sales today"            "SELECT COUNT(*) FROM payments WHERE status='success' AND paid_at >= UTC_DATE()" 1
+  for who in learner instructor corpadmin corpmanager employer admin superadmin; do
+    check "main: $who notifications" "SELECT COUNT(*) FROM notifications WHERE user_id=($U'$who@ablearning.co')" 20
+  done
+  orphans=$($M -e "SELECT COUNT(*) FROM orders o LEFT JOIN payments p ON p.order_id=o.id WHERE (o.order_code LIKE 'AB-ORD-%' OR o.order_code LIKE 'AB-PEND-%') AND p.id IS NULL")
+  [ "$orphans" = "0" ] || { echo "FAIL main orders without payments: $orphans" >&2; exit 1; }
+  echo "ok   every main-account order has a payment"
+fi
 echo "seed verified"

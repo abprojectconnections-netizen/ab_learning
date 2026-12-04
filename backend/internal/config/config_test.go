@@ -29,6 +29,7 @@ func TestValidateRequiresProductionSecretsAndOrigins(t *testing.T) {
 		{"missing CORS origin", func(c *Config) { c.CORSAllowOrigin = "" }},
 		{"live payment mode", func(c *Config) { c.PaymentMode = "live" }},
 		{"short payment webhook secret", func(c *Config) { c.PaymentWebhookSecret = "short" }},
+		{"firebase auth emulator", func(c *Config) { c.FirebaseAuthEmulatorHost = "127.0.0.1:9099" }},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -73,6 +74,16 @@ func TestValidatePaymentProvider(t *testing.T) {
 		mut(&c)
 		if err := c.Validate(); err == nil {
 			t.Errorf("%s: must be rejected", name)
+		}
+	}
+}
+
+func TestFirebaseAuthEmulatorAllowedOnlyInDevAndTest(t *testing.T) {
+	for _, env := range []string{"dev", "test"} {
+		c := Config{Env: env, MaxVideoMB: 1, RateLimitRequests: 1, RateLimitWindowSec: 1,
+			PaymentMode: "sandbox", FirebaseProjectID: "p", FirebaseAuthEmulatorHost: "127.0.0.1:9099"}
+		if err := c.Validate(); err != nil {
+			t.Fatalf("%s: emulator rejected: %v", env, err)
 		}
 	}
 }

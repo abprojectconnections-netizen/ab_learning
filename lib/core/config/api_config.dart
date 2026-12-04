@@ -13,6 +13,17 @@ final apiBaseUrlProvider = Provider<String>((ref) => kApiBaseUrl);
 final useRestBackendProvider =
     Provider<bool>((ref) => ref.watch(apiBaseUrlProvider).trim().isNotEmpty);
 
+/// How users sign in when the REST backend is used:
+///   * empty / "api": email + password checked by the API (MySQL).
+///   * "firebase": Firebase Authentication, then the ID token is exchanged
+///     for an API session (POST /api/v1/auth/firebase). Roles stay in MySQL.
+/// Supplied with --dart-define=AUTH_PROVIDER=firebase.
+const String kAuthProvider = String.fromEnvironment('AUTH_PROVIDER');
+
+final useFirebaseLoginProvider = Provider<bool>((ref) =>
+    ref.watch(useRestBackendProvider) &&
+    kAuthProvider.trim().toLowerCase() == 'firebase');
+
 /// TEST deployments without Cloud Functions (e.g. Firebase Spark plan): the
 /// screens that normally call a function compute the same result from the
 /// Firestore data the user may read, and actions are simulated in memory

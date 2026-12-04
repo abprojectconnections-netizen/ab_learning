@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:firebase_auth/firebase_auth.dart' as fb;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../data/auth_repository.dart';
+import '../../data/firebase_api_auth_repository.dart';
 import '../../data/firebase_auth_repository.dart';
 import '../../data/rest_auth_repository.dart';
 import '../../domain/user_model.dart';
@@ -20,7 +21,9 @@ UserRole guardRoleFor(UserRoleType role) => switch (role) {
       UserRoleType.superAdmin => UserRole.superAdmin,
     };
 
-/// Go + MySQL API when API_BASE_URL is defined, Firebase otherwise.
+/// Go + MySQL API when API_BASE_URL is defined, Firebase otherwise. With
+/// AUTH_PROVIDER=firebase the API session is obtained by signing in with
+/// Firebase Authentication first.
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
   if (ref.watch(useRestBackendProvider)) {
     final repo = RestAuthRepository(
@@ -29,6 +32,10 @@ final authRepositoryProvider = Provider<AuthRepository>((ref) {
       sessionExpired: ref.watch(sessionEventsProvider).expired,
     );
     ref.onDispose(repo.dispose);
+    if (ref.watch(useFirebaseLoginProvider)) {
+      return FirebaseApiAuthRepository(
+          FirebaseAuthCredentials(fb.FirebaseAuth.instance), repo);
+    }
     return repo;
   }
   return FirebaseAuthRepository(

@@ -2,6 +2,7 @@ package auth
 
 import (
 	"errors"
+	"log"
 	"net"
 	"net/http"
 
@@ -15,6 +16,7 @@ func Register(mux *http.ServeMux, guard middleware.Guard, svc *Service) {
 	h := &Handler{svc: svc}
 	mux.HandleFunc("POST /api/v1/auth/login", h.login)
 	mux.HandleFunc("POST /api/v1/auth/register", h.register)
+	mux.HandleFunc("POST /api/v1/auth/firebase", h.firebaseLogin)
 	mux.HandleFunc("POST /api/v1/auth/refresh", h.refresh)
 	mux.HandleFunc("POST /api/v1/auth/logout", h.logout)
 	mux.Handle("POST /api/v1/auth/logout-all", guard.Require(h.logoutAll))
@@ -49,6 +51,33 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, ErrAccountInactive):
 		httpx.Error(w, http.StatusForbidden, err.Error())
 	case err != nil:
+		httpx.Error(w, http.StatusInternalServerError, "internal error")
+	default:
+		httpx.JSON(w, http.StatusOK, resp)
+	}
+}
+
+func (h *Handler) firebaseLogin(w http.ResponseWriter, r *http.Request) {
+	var req FirebaseLoginRequest
+	if err := httpx.Decode(w, r, &req); err != nil {
+		httpx.Error(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	req.meta = metaFrom(r)
+	resp, err := h.svc.FirebaseLogin(r.Context(), req)
+	switch {
+	case errors.Is(err, ErrFirebaseDisabled):
+		httpx.Error(w, http.StatusServiceUnavailable, err.Error())
+	case errors.Is(err, ErrFirebaseToken):
+		httpx.Error(w, http.StatusUnauthorized, err.Error())
+	case errors.Is(err, ErrEmailNotVerified), errors.Is(err, ErrAccountInactive):
+		httpx.Error(w, http.StatusForbidden, err.Error())
+	case errors.Is(err, ErrFirebaseLinkConflict):
+		httpx.Error(w, http.StatusConflict, err.Error())
+	case errors.Is(err, ErrFirebaseNoEmail):
+		httpx.Error(w, http.StatusUnprocessableEntity, err.Error())
+	case err != nil:
+		log.Printf("auth: firebase login failed: %v", err)
 		httpx.Error(w, http.StatusInternalServerError, "internal error")
 	default:
 		httpx.JSON(w, http.StatusOK, resp)

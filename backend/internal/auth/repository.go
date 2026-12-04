@@ -3,6 +3,9 @@ package auth
 import (
 	"database/sql"
 	"errors"
+	"time"
+
+	"github.com/go-sql-driver/mysql"
 )
 
 var (
@@ -117,4 +120,65 @@ func (r *Repository) UpdateProfileName(id int64, first, last string) error {
         ON DUPLICATE KEY UPDATE first_name = VALUES(first_name), last_name = VALUES(last_name)`,
 		id, first, last)
 	return err
+}
+
+func (r *Repository) ByFirebaseUID(uid string) (userRow, error) {
+	return r.scan(r.db.QueryRow(userSelect+` WHERE u.firebase_uid = ?`, uid))
+}
+
+// LinkFirebaseUID links an account that is not yet linked to any Firebase
+// user. It reports false when the account is already linked elsewhere.
+func (r *Repository) LinkFirebaseUID(id int64, uid string) (bool, error) {
+	res, err := r.db.Exec(`UPDATE users SET firebase_uid = ?,
+            email_verified_at = COALESCE(email_verified_at, NOW())
+        WHERE id = ? AND firebase_uid IS NULL`, uid, id)
+	if err != nil {
+		if isDuplicate(err) {
+			return false, nil
+		}
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
+}
+
+// CreateFirebaseUser creates a LEARNER account linked to a Firebase user.
+// It returns ErrEmailTaken when the email or Firebase UID already exists.
+func (r *Repository) CreateFirebaseUser(uid, email string, verified bool, first, last, hash string) (int64, error) {
+	tx, err := r.db.Begin()
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+
+	var verifiedAt any
+	if verified {
+		verifiedAt = time.Now().UTC()
+	}
+	res, err := tx.Exec(`INSERT INTO users (role_id, email, firebase_uid, password_hash, email_verified_at)
+        SELECT id, ?, ?, ?, ? FROM roles WHERE code = 'LEARNER'`, email, uid, hash, verifiedAt)
+	if err != nil {
+		if isDuplicate(err) {
+			return 0, ErrEmailTaken
+		}
+		return 0, err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	if id == 0 {
+		return 0, errors.New("LEARNER role is missing")
+	}
+	if _, err := tx.Exec(`INSERT INTO profiles (user_id, first_name, last_name) VALUES (?, ?, ?)`,
+		id, first, last); err != nil {
+		return 0, err
+	}
+	return id, tx.Commit()
+}
+
+// isDuplicate reports a MySQL unique-key violation (error 1062).
+func isDuplicate(err error) bool {
+	var me *mysql.MySQLError
+	return errors.As(err, &me) && me.Number == 1062
 }

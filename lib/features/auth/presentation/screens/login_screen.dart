@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../domain/auth_failure.dart';
 import '../providers/auth_providers.dart';
 import '../../../../core/router/route_paths.dart';
 import '../../../../core/router/role_guard.dart';
@@ -42,6 +43,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       final requestedRoute =
           GoRouterState.of(context).uri.queryParameters['redirect'];
       context.go(requestedRoute ?? homePathForRole(role));
+    } on AuthFailure catch (e) {
+      setState(() => _error = e.message);
     } catch (e) {
       setState(() => _error = 'อีเมลหรือรหัสผ่านไม่ถูกต้อง');
     } finally {
