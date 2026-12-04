@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/router/role_guard.dart';
+import '../../../core/widgets/mock_mode_banner.dart';
 import '../../../core/router/route_paths.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
@@ -335,7 +336,11 @@ class AppShell extends ConsumerWidget {
                 ],
               ),
             ),
-            Expanded(child: child),
+            Expanded(
+                child: Column(children: [
+              const MockModeBanner(),
+              Expanded(child: child),
+            ])),
           ],
         ),
       );
@@ -343,7 +348,10 @@ class AppShell extends ConsumerWidget {
 
     // Mobile
     return Scaffold(
-      body: child,
+      body: Column(children: [
+        const MockModeBanner(),
+        Expanded(child: child),
+      ]),
       bottomNavigationBar: NavigationBar(
         selectedIndex: selected ?? 0,
         onDestinationSelected: onSelect,

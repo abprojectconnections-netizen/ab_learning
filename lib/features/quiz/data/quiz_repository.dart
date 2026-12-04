@@ -1,5 +1,6 @@
 // lib/features/quiz/data/quiz_repository.dart
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../../core/functions/cloud_callables.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import '../domain/quiz_model.dart';
 
@@ -24,11 +25,12 @@ class FirebaseQuizRepository implements QuizRepository {
   FirebaseQuizRepository({
     required FirebaseFirestore firestore,
     required FirebaseFunctions functions,
+    CloudCallables? callables,
   })  : _firestore = firestore,
-        _functions = functions;
+        _callables = callables ?? FirebaseCloudCallables(functions);
 
   final FirebaseFirestore _firestore;
-  final FirebaseFunctions _functions;
+  final CloudCallables _callables;
 
   QuizModel _fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
     final data = doc.data()!;
@@ -74,10 +76,8 @@ class FirebaseQuizRepository implements QuizRepository {
 
   @override
   Future<QuizDraft?> loadForEditing(String courseId) async {
-    final response = await _functions
-        .httpsCallable('getQuizForEditing')
-        .call<Map<Object?, Object?>>({'courseId': courseId});
-    final quiz = response.data['quiz'] as Map<Object?, Object?>?;
+    final data = await _callables.call('getQuizForEditing', {'courseId': courseId});
+    final quiz = data['quiz'] as Map<Object?, Object?>?;
     if (quiz == null) return null;
     return QuizDraft(
       id: quiz['id'] as String?,
@@ -99,9 +99,7 @@ class FirebaseQuizRepository implements QuizRepository {
 
   @override
   Future<String> saveQuiz(String courseId, QuizDraft draft) async {
-    final response = await _functions
-        .httpsCallable('saveQuiz')
-        .call<Map<Object?, Object?>>({
+    final data = await _callables.call('saveQuiz', {
       'courseId': courseId,
       if (draft.id != null) 'quizId': draft.id,
       'lectureId': draft.lectureId,
@@ -112,15 +110,13 @@ class FirebaseQuizRepository implements QuizRepository {
           {'text': q.text, 'options': q.options, 'correctIndex': q.correctIndex},
       ],
     });
-    return response.data['quizId'] as String;
+    return data['quizId'] as String;
   }
 
   @override
   Future<QuizResult> submitQuiz(String quizId, Map<String, int> answers) async {
-    final response = await _functions
-        .httpsCallable('submitQuiz')
-        .call<Map<Object?, Object?>>({'quizId': quizId, 'answers': answers});
-    final data = response.data;
+    final data =
+        await _callables.call('submitQuiz', {'quizId': quizId, 'answers': answers});
     return QuizResult(
       scorePercent: (data['scorePercent'] as num).toInt(),
       passed: data['passed'] == true,

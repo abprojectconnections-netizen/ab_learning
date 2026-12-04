@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../../core/functions/cloud_callables.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
@@ -10,13 +11,14 @@ class FirebaseOrderRepository implements OrderRepository {
     required FirebaseFirestore firestore,
     required FirebaseAuth auth,
     required FirebaseFunctions functions,
+    CloudCallables? callables,
   })  : _firestore = firestore,
         _auth = auth,
-        _functions = functions;
+        _callables = callables ?? FirebaseCloudCallables(functions);
 
   final FirebaseFirestore _firestore;
   final FirebaseAuth _auth;
-  final FirebaseFunctions _functions;
+  final CloudCallables _callables;
 
   String get _uid {
     final uid = _auth.currentUser?.uid;
@@ -80,18 +82,14 @@ class FirebaseOrderRepository implements OrderRepository {
 
   @override
   Future<String> startCheckout(String orderId, String returnUrl) async {
-    final response = await _functions
-        .httpsCallable('createCheckoutSession')
-        .call<Map<Object?, Object?>>(
-            {'transactionId': orderId, 'returnUrl': returnUrl});
-    return response.data['url'] as String;
+    final data = await _callables.call('createCheckoutSession',
+        {'transactionId': orderId, 'returnUrl': returnUrl});
+    return data['url'] as String;
   }
 
   @override
   Future<void> confirmMockPayment(String orderId) async {
-    await _functions
-        .httpsCallable('confirmMockPayment')
-        .call({'transactionId': orderId});
+    await _callables.call('confirmMockPayment', {'transactionId': orderId});
   }
   @override
   Future<CheckoutStart> startCourseCheckout({

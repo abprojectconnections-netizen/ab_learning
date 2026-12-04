@@ -4,6 +4,7 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart' as fb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/config/api_config.dart';
+import '../../../../core/functions/cloud_callables.dart';
 import '../../../../core/network/api_providers.dart';
 import '../../data/payout_repository.dart';
 import '../../data/rest_payout_repository.dart';
@@ -18,6 +19,7 @@ final payoutRepositoryProvider = Provider<PayoutRepository>((ref) {
     firestore: FirebaseFirestore.instance,
     auth: fb.FirebaseAuth.instance,
     functions: FirebaseFunctions.instance,
+    callables: ref.watch(cloudCallablesProvider),
   );
 });
 

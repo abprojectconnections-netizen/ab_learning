@@ -1,5 +1,6 @@
 // lib/features/certificate/data/certificate_repository.dart
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../../core/functions/cloud_callables.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../domain/certificate_model.dart';
@@ -18,13 +19,14 @@ class FirebaseCertificateRepository implements CertificateRepository {
     required FirebaseFirestore firestore,
     required FirebaseAuth auth,
     required FirebaseFunctions functions,
+    CloudCallables? callables,
   })  : _firestore = firestore,
         _auth = auth,
-        _functions = functions;
+        _callables = callables ?? FirebaseCloudCallables(functions);
 
   final FirebaseFirestore _firestore;
   final FirebaseAuth _auth;
-  final FirebaseFunctions _functions;
+  final CloudCallables _callables;
 
   @override
   Future<List<CertificateModel>> getMyCertificates() async {
@@ -66,9 +68,7 @@ class FirebaseCertificateRepository implements CertificateRepository {
 
   @override
   Future<bool> claimCertificate(String courseId) async {
-    final response = await _functions
-        .httpsCallable('claimCertificate')
-        .call<Map<Object?, Object?>>({'courseId': courseId});
-    return response.data['issued'] == true;
+    final data = await _callables.call('claimCertificate', {'courseId': courseId});
+    return data['issued'] == true;
   }
 }
