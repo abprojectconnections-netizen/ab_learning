@@ -18,6 +18,8 @@
   Usage:
     powershell -ExecutionPolicy Bypass -File scripts/deploy-test.ps1 -Project absmart-350e5 -Seed -ServiceAccountKey C:\keys\absmart-sa.json
     ... -SkipFunctions   # Spark plan, or deploy without Cloud Functions
+    ... -MockFunctions   # no Cloud Functions: function-backed screens are simulated
+                         # (implies -SkipFunctions; shows a banner on those screens)
     ... -SeedOnly        # only (re)seed data, no build or deploy
 #>
 param(
@@ -25,10 +27,12 @@ param(
   [switch]$Seed,
   [switch]$SeedOnly,
   [switch]$SkipFunctions,
+  [switch]$MockFunctions,
   [string]$ServiceAccountKey = '',
   [string]$WebAppId = ''   # needed only when the project has more than one Web app
 )
 $ErrorActionPreference = 'Stop'
+if ($MockFunctions) { $SkipFunctions = $true }
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
@@ -75,6 +79,7 @@ if (-not $SeedOnly) {
     FIREBASE_APP_ID_WEB          = $cfg.appId
     FIREBASE_AUTH_DOMAIN         = $cfg.authDomain
     FIREBASE_STORAGE_BUCKET      = $cfg.storageBucket
+    MOCK_CLOUD_FUNCTIONS         = $(if ($MockFunctions) { 'true' } else { 'false' })
   } | ConvertTo-Json | Set-Content -Encoding utf8 $envFile
 
   Step "Building the web app"
