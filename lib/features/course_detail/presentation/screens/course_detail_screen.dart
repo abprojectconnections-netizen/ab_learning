@@ -10,6 +10,7 @@ import '../../../../core/router/route_paths.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/theme/app_spacing.dart';
+import '../../../../core/widgets/course_thumbnail.dart';
 
 class CourseDetailScreen extends ConsumerWidget {
   final String courseId;
@@ -38,11 +39,7 @@ class CourseDetailScreen extends ConsumerWidget {
                   background: Stack(
                     fit: StackFit.expand,
                     children: [
-                      Image.network(
-                        course.thumbnailUrl,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => Container(color: AppColors.gray300),
-                      ),
+                      CourseThumbnail(url: course.thumbnailUrl, seed: course.title, iconSize: 64),
                       const DecoratedBox(
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
