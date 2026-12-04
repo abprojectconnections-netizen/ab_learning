@@ -183,16 +183,6 @@
       ]
     },
     {
-      "collectionGroup": "audit_logs",
-      "queryScope": "COLLECTION",
-      "fields": [
-        {
-          "fieldPath": "createdAt",
-          "order": "DESCENDING"
-        }
-      ]
-    },
-    {
       "collectionGroup": "instructor_applications",
       "queryScope": "COLLECTION",
       "fields": [
