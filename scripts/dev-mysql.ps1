@@ -94,6 +94,46 @@ if ($text -match '(?m)^FIREBASE_PROJECT_ID=.*$') {
 }
 [IO.File]::WriteAllText($envFile, $text, (New-Object Text.UTF8Encoding $false))
 
+# ---- Free the host ports (MySQL, API) before docker compose ---------------
+# Our own containers are fine. Containers of the older compose project
+# "backend" (from before COMPOSE_PROJECT_NAME) are stopped, never removed, so
+# their volumes stay. Anything else keeps its port and we move to a free one.
+function Set-EnvValue($file, $key, $value) {
+  $t = [IO.File]::ReadAllText($file) -replace "`r`n", "`n"
+  if ($t -match "(?m)^$key=.*$") { $t = $t -replace "(?m)^$key=.*$", "$key=$value" }
+  else { $t = $t.TrimEnd("`n") + "`n$key=$value`n" }
+  [IO.File]::WriteAllText($file, $t, (New-Object Text.UTF8Encoding $false))
+}
+function Test-PortFree([int]$port) {
+  $l = New-Object Net.Sockets.TcpListener([Net.IPAddress]::Parse('127.0.0.1'), $port)
+  try { $l.Start(); $l.Stop(); return $true } catch { return $false }
+}
+$project = EnvValue $envFile 'COMPOSE_PROJECT_NAME'
+if (-not $project) { $project = 'backend' }
+foreach ($spec in @(@{ Key = 'MYSQL_HOST_PORT'; Default = 3307 }, @{ Key = 'API_HOST_PORT'; Default = 8080 })) {
+  $port = [int]$(if (EnvValue $envFile $spec.Key) { EnvValue $envFile $spec.Key } else { $spec.Default })
+  $holders = docker ps --filter "publish=$port" --format '{{.Names}}|{{.Label "com.docker.compose.project"}}'
+  $ours = $false
+  foreach ($h in @($holders | Where-Object { $_ })) {
+    $name, $owner = $h -split '\|', 2
+    if ($owner -eq $project) { $ours = $true; continue }
+    if ($owner -eq 'backend') {
+      Write-Host "Stopping old container $name (port $port; its data is kept)." -ForegroundColor Yellow
+      docker update --restart=no $name *> $null
+      docker stop $name | Out-Null
+      for ($i = 0; $i -lt 10 -and -not (Test-PortFree $port); $i++) { Start-Sleep -Milliseconds 500 }
+    } else {
+      Write-Host "Port $port is used by container '$name' (project '$owner'); it is left running." -ForegroundColor Yellow
+    }
+  }
+  if (-not $ours -and -not (Test-PortFree $port)) {
+    $new = $port + 1
+    while (-not (Test-PortFree $new)) { $new++ }
+    Write-Host "Port $port is busy; using $new for $($spec.Key) (saved in backend/.env)." -ForegroundColor Yellow
+    Set-EnvValue $envFile $spec.Key $new
+  }
+}
+
 $origin = EnvValue $envFile 'CORS_ALLOW_ORIGIN'
 $webPort = if ($origin -match ':(\d+)$') { $Matches[1] } else { '56901' }
 $apiPort = EnvValue $envFile 'API_HOST_PORT'
@@ -146,7 +186,7 @@ if ($SeedFirebaseAccounts) {
 }
 
 Write-Host "`nAPI:   http://127.0.0.1:$apiPort/api/v1/health" -ForegroundColor Green
-Write-Host 'MySQL: 127.0.0.1:3307 (user/password in backend/.env)' -ForegroundColor Green
+Write-Host "MySQL: 127.0.0.1:$(EnvValue $envFile 'MYSQL_HOST_PORT') (user/password in backend/.env)" -ForegroundColor Green
 Write-Host "Sign-in: $Auth$(if ($Auth -eq 'firebase') { " (Firebase project $FirebaseProject)" })" -ForegroundColor Green
 Write-Host 'Accounts (password Password123!): learner@ / instructor@ / corpadmin@ / corpmanager@ / employer@ / admin@ / superadmin@ablearning.co' -ForegroundColor Green
 if ($Auth -eq 'firebase' -and -not $SeedFirebaseAccounts) {
