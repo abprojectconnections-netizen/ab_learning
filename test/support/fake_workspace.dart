@@ -93,6 +93,13 @@ class FakeAdminRepository implements AdminRepository {
   @override
   Future<void> setUserRole(String uid, String role) async {}
 
+  String? lastUnlink;
+
+  @override
+  Future<void> unlinkFirebase(String uid, {required String reason}) async {
+    lastUnlink = '$uid:$reason';
+  }
+
   @override
   Future<List<InstructorApplication>> pendingInstructorApplications() async => const [];
 

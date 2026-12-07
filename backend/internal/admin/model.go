@@ -43,6 +43,9 @@ type UserDetail struct {
 	User
 	OrdersCount int     `json:"orders_count"`
 	TotalSpent  float64 `json:"total_spent"`
+	// FirebaseLinked reports whether the account is linked to a Firebase
+	// Authentication user (sign-in via POST /api/v1/auth/firebase).
+	FirebaseLinked bool `json:"firebase_linked"`
 }
 
 type UserFilter struct {

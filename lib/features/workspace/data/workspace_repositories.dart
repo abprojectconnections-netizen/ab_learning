@@ -275,6 +275,10 @@ class FirebaseRecruitmentRepository implements RecruitmentRepository {
 abstract class AdminRepository {
   Future<List<AdminUser>> users();
   Future<void> setUserStatus(String uid, String status);
+
+  /// Unlinks the account from its Firebase user so its next Firebase
+  /// sign-in links again (Go API with AUTH_PROVIDER=firebase only).
+  Future<void> unlinkFirebase(String uid, {required String reason});
   Future<void> setUserRole(String uid, String role); // super admin only
   Future<List<InstructorApplication>> pendingInstructorApplications();
   Future<void> approveInstructorApplication(String applicationId);
@@ -322,6 +326,11 @@ class FirebaseAdminRepository implements AdminRepository {
   Future<void> setUserRole(String uid, String role) async {
     await _callables.call('setUserRole', {'uid': uid, 'role': role});
   }
+
+  @override
+  Future<void> unlinkFirebase(String uid, {required String reason}) =>
+      throw UnsupportedError(
+          'Firebase links exist only with the Go API backend (AUTH_PROVIDER=firebase).');
 
   @override
   Future<List<InstructorApplication>> pendingInstructorApplications() async {

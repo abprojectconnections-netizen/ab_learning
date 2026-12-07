@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 )
 
 var (
@@ -105,6 +106,22 @@ func (s *Service) Suspend(id, adminID int64, reason string) (UserDetail, error) 
 		return UserDetail{}, ErrSelf
 	}
 	if err := s.repo.Suspend(id, adminID, strings.TrimSpace(reason)); err != nil {
+		return UserDetail{}, err
+	}
+	return s.repo.GetUser(id)
+}
+
+// UnlinkFirebase lets the account link to a new Firebase user on its next
+// Firebase sign-in. A reason is required for the audit log.
+func (s *Service) UnlinkFirebase(id, adminID int64, reason string) (UserDetail, error) {
+	if id == adminID {
+		return UserDetail{}, ErrSelf
+	}
+	reason = strings.TrimSpace(reason)
+	if utf8.RuneCountInString(reason) < 3 {
+		return UserDetail{}, invalid("a reason is required")
+	}
+	if err := s.repo.UnlinkFirebase(id, adminID, reason); err != nil {
 		return UserDetail{}, err
 	}
 	return s.repo.GetUser(id)
