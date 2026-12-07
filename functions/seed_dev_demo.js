@@ -12,11 +12,20 @@
 //     plus Google credentials (GOOGLE_APPLICATION_CREDENTIALS or ADC).
 //     The demo accounts use a password that is public in this repository,
 //     so anyone who has it can sign in to those accounts on that project.
+//
+// Cleanup (DEMO_SEED_MODE=cleanup): removes exactly what this seed creates,
+// computed by the same code: the demo Auth users and the Firestore documents
+// at the paths written below (plus users/{uid} of those accounts). Nothing
+// else is touched. Without confirmation it is a DRY RUN that only reports:
+//       GCLOUD_PROJECT=<id>  DEMO_CLEANUP_PROJECT=<same id>
+//       DEMO_CLEANUP_CONFIRM=delete-demo-data-in-<same id>   (to really delete)
 const { initializeApp } = require('firebase-admin/app');
 const { getAuth } = require('firebase-admin/auth');
 const { FieldValue, Timestamp, getFirestore } = require('firebase-admin/firestore');
 
 const PASSWORD = process.env.DEMO_SEED_PASSWORD || 'Demo#12345';
+const CLEANUP = process.env.DEMO_SEED_MODE === 'cleanup';
+const foundUsers = []; // cleanup mode: { uid, email } of existing demo accounts
 const ORG_ID = 'demo-org';
 const N = 40; // records per menu
 const pad = (n) => String(n).padStart(2, '0');
@@ -44,6 +53,13 @@ const NOTE_TOPICS = {
 function checkTarget() {
   const emulator = Boolean(process.env.FIREBASE_AUTH_EMULATOR_HOST && process.env.FIRESTORE_EMULATOR_HOST);
   if (emulator) return process.env.GCLOUD_PROJECT || 'demo-ab-learning';
+  if (CLEANUP) {
+    const project = process.env.GCLOUD_PROJECT || '';
+    if (!project || project !== process.env.DEMO_CLEANUP_PROJECT) {
+      throw new Error('Refusing to clean up: set GCLOUD_PROJECT and DEMO_CLEANUP_PROJECT to the same project id.');
+    }
+    return project;
+  }
   const project = process.env.GCLOUD_PROJECT || '';
   const target = process.env.DEMO_SEED_PROJECT || '';
   if (!project || project !== target || process.env.DEMO_SEED_CONFIRM !== `create-public-demo-accounts-in-${project}`) {
@@ -55,6 +71,12 @@ function checkTarget() {
 
 async function ensureUser(auth, db, { email, name, role }) {
   const existing = await auth.getUserByEmail(email).catch(() => null);
+  if (CLEANUP) {
+    // Look up only. A missing account gets a placeholder id whose paths are skipped.
+    if (!existing) return `missing-${email}`;
+    foundUsers.push({ uid: existing.uid, email });
+    return existing.uid;
+  }
   const user = existing
     ? await auth.updateUser(existing.uid, { password: PASSWORD, displayName: name })
     : await auth.createUser({ email, password: PASSWORD, displayName: name, emailVerified: true });
@@ -290,6 +312,10 @@ async function main() {
 
   add('platform_config/revenue', { instructorShare: 0.7, minPayout: 1000 });
 
+  if (CLEANUP) {
+    await cleanup(auth, db, w, projectId);
+    return;
+  }
   await commitAll(db, w);
   const counts = {};
   for (const [ref] of w) {
@@ -300,6 +326,41 @@ async function main() {
   process.stdout.write(`Seeded demo data into ${projectId}. Documents per collection:\n${JSON.stringify(counts, null, 1)}\n`
     + `Accounts (password ${PASSWORD}): ${Object.keys(roleAccounts).length} role accounts + ${learners.length} learners, `
     + `${instructors.length - 1} extra instructors, ${employers.length - 1} extra employers.\n`);
+}
+
+// Deletes the demo Auth users and the documents this seed writes (only those
+// that exist). Dry run unless DEMO_CLEANUP_CONFIRM matches the project.
+async function cleanup(auth, db, writes, projectId) {
+  const paths = new Set(writes.map(([ref]) => ref.path).filter((p) => !p.includes('missing-')));
+  foundUsers.forEach((u) => paths.add(`users/${u.uid}`));
+  const refs = [...paths].map((p) => db.doc(p));
+  const existing = [];
+  for (let i = 0; i < refs.length; i += 300) {
+    const snaps = await db.getAll(...refs.slice(i, i + 300));
+    snaps.forEach((snap) => { if (snap.exists) existing.push(snap.ref); });
+  }
+  const counts = {};
+  for (const ref of existing) {
+    const parts = ref.path.split('/');
+    const c = parts.length > 2 ? `${parts[0]}/*/${parts[2]}` : parts[0];
+    counts[c] = (counts[c] || 0) + 1;
+  }
+  const confirmed = process.env.DEMO_CLEANUP_CONFIRM === `delete-demo-data-in-${projectId}`;
+  process.stdout.write(`${confirmed ? 'Deleting' : 'DRY RUN, nothing deleted. Would delete'} from ${projectId}:\n`
+    + `  ${foundUsers.length} demo Auth users (${foundUsers.slice(0, 3).map((u) => u.email).join(', ')}${foundUsers.length > 3 ? ', ...' : ''})\n`
+    + `  ${existing.length} Firestore documents:\n${JSON.stringify(counts, null, 1)}\n`);
+  if (!confirmed) {
+    process.stdout.write(`To delete, set DEMO_CLEANUP_CONFIRM=delete-demo-data-in-${projectId} and run again.\n`);
+    return;
+  }
+  for (let i = 0; i < existing.length; i += 400) {
+    const batch = db.batch();
+    existing.slice(i, i + 400).forEach((ref) => batch.delete(ref));
+    await batch.commit();
+  }
+  const uids = foundUsers.map((u) => u.uid);
+  for (let i = 0; i < uids.length; i += 1000) await auth.deleteUsers(uids.slice(i, i + 1000));
+  process.stdout.write(`Deleted ${existing.length} documents and ${uids.length} Auth users from ${projectId}.\n`);
 }
 
 main().catch((e) => { process.stderr.write(`${e.stack || e.message}\n`); process.exitCode = 1; });
