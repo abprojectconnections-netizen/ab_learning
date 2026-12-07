@@ -27,6 +27,7 @@ func Register(mux *http.ServeMux, guard middleware.Guard, svc *Service) {
 	mux.Handle("GET /api/v1/admin/users/{id}", adm(h.getUser))
 	mux.Handle("PUT /api/v1/admin/users/{id}", adm(h.updateUser))
 	mux.Handle("POST /api/v1/admin/users/{id}/suspend", adm(h.suspend))
+	mux.Handle("POST /api/v1/admin/users/{id}/firebase-unlink", adm(h.unlinkFirebase))
 	mux.Handle("GET /api/v1/admin/payments", adm(h.listPayments))
 	mux.Handle("GET /api/v1/admin/payments/reconciliation", adm(h.reconciliation))
 	mux.Handle("POST /api/v1/admin/payments/{id}/refund", adm(h.refund))
@@ -179,6 +180,28 @@ func (h *Handler) suspend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u, err := h.svc.Suspend(id, adminID(r), req.Reason)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, u)
+}
+
+func (h *Handler) unlinkFirebase(w http.ResponseWriter, r *http.Request) {
+	id, ok := idParam(w, r)
+	if !ok {
+		return
+	}
+	var req SuspendRequest // {"reason": "..."}
+	if err := httpx.Decode(w, r, &req); err != nil {
+		httpx.Error(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := h.svc.AuthorizeUserChange(actorRole(r), id, false); err != nil {
+		fail(w, err)
+		return
+	}
+	u, err := h.svc.UnlinkFirebase(id, adminID(r), req.Reason)
 	if err != nil {
 		fail(w, err)
 		return

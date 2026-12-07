@@ -66,6 +66,12 @@ class RestAdminRepository implements AdminRepository {
   }
 
   @override
+  Future<void> unlinkFirebase(String uid, {required String reason}) async {
+    await _api.post('/api/v1/admin/users/${_id(uid)}/firebase-unlink',
+        body: {'reason': reason.trim()});
+  }
+
+  @override
   Future<void> setUserRole(String uid, String role) async {
     final apiRole = _roleToApi[role];
     if (apiRole == null) throw ArgumentError.value(role, 'role');

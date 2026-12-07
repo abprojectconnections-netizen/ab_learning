@@ -56,6 +56,19 @@ void main() {
     expect(() => repo.setUserStatus('5', 'banned'), throwsArgumentError);
   });
 
+  test('unlinking Firebase posts the reason; an unlinked account is 409',
+      () async {
+    final (repo, log) = harness((r) async => r.url.path.endsWith('/9/firebase-unlink')
+        ? json({'error': 'invalid state for this action'}, 409)
+        : json({'id': 5, 'firebase_linked': false}));
+    await repo.unlinkFirebase('5', reason: '  re-created Firebase account ');
+    expect(log.single.method, 'POST');
+    expect(log.single.url.path, '/api/v1/admin/users/5/firebase-unlink');
+    expect(jsonDecode(log.single.body), {'reason': 're-created Firebase account'});
+    await expectLater(repo.unlinkFirebase('9', reason: 'again'),
+        throwsA(isA<ApiException>().having((e) => e.statusCode, 's', 409)));
+  });
+
   test('a refused role change surfaces 403', () async {
     final (repo, _) = harness((r) async => json({'error': 'only a super admin'}, 403));
     await expectLater(repo.setUserRole('5', 'admin'),

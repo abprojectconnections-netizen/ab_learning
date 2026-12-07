@@ -52,6 +52,10 @@ POST /api/v1/auth/firebase   {"id_token": "<Firebase ID token>", "first_name": "
   different Firebase user, 503 `FIREBASE_PROJECT_ID` not set.
 - `FIREBASE_AUTH_EMULATOR_HOST` accepts unsigned Auth Emulator tokens; it is
   refused in staging and production.
+- Someone who deleted and re-created their Firebase account gets 409. An admin
+  clears the old link with `POST /api/v1/admin/users/{id}/firebase-unlink`
+  `{"reason": "..."}` (button on the admin users list; audited with the old
+  Firebase UID); the next verified sign-in links the new Firebase user.
 
 Locally on Windows: `powershell -ExecutionPolicy Bypass -File scripts/dev-mysql.ps1`
 (add `-SeedFirebaseAccounts -ServiceAccountKey <key>` once to create the

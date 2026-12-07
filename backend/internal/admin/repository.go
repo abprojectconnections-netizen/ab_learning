@@ -227,9 +227,42 @@ func (r *Repository) GetUser(id int64) (UserDetail, error) {
 		return UserDetail{}, err
 	}
 	d := UserDetail{User: u}
-	err = r.db.QueryRow(`SELECT COUNT(*), COALESCE(SUM(grand_total),0) FROM orders WHERE user_id = ? AND status IN ('paid','refunded')`, id).
-		Scan(&d.OrdersCount, &d.TotalSpent)
+	err = r.db.QueryRow(`SELECT COUNT(*), COALESCE(SUM(grand_total),0),
+		COALESCE((SELECT firebase_uid IS NOT NULL FROM users WHERE id = ?), 0)
+		FROM orders WHERE user_id = ? AND status IN ('paid','refunded')`, id, id).
+		Scan(&d.OrdersCount, &d.TotalSpent, &d.FirebaseLinked)
 	return d, err
+}
+
+// UnlinkFirebase removes the link between an account and its Firebase user,
+// so the next Firebase sign-in with a verified email links again (e.g. after
+// the person deleted and re-created their Firebase account). The previous
+// Firebase UID is kept in the audit log.
+func (r *Repository) UnlinkFirebase(id, adminID int64, reason string) error {
+	tx, err := r.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var uid sql.NullString
+	err = tx.QueryRow(`SELECT firebase_uid FROM users WHERE id = ? FOR UPDATE`, id).Scan(&uid)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if !uid.Valid {
+		return fmt.Errorf("%w: the account is not linked to a Firebase user", ErrState)
+	}
+	if _, err := tx.Exec(`UPDATE users SET firebase_uid = NULL WHERE id = ?`, id); err != nil {
+		return err
+	}
+	if err := audit(tx, adminID, "user.firebase_unlink", "user", id,
+		map[string]any{"previous_firebase_uid": uid.String, "reason": reason}); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // UpdateUser applies role/status changes and audits them.

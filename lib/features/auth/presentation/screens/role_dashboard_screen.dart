@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/config/api_config.dart';
+import '../../../../core/network/api_exception.dart';
 import '../../../../core/router/role_guard.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../marketplace/presentation/providers/course_providers.dart';
@@ -288,10 +290,17 @@ class _RoleDashboardScreenState extends ConsumerState<RoleDashboardScreen> {
           }, empty: ''),
           _asyncList<AdminUser>(ref.watch(adminUsersProvider), (u) {
             return _tile(u.displayName.isEmpty ? u.email : u.displayName, '${u.email} · ${_roleLabel(u.role)}', u.isActive ? 'ใช้งานอยู่' : 'ระงับ', Icons.person_outline,
-                trailing: Switch(
-                    value: u.isActive,
-                    onChanged: (v) => _run(() => ref.read(adminRepositoryProvider).setUserStatus(u.uid, v ? 'active' : 'suspended'),
-                        refresh: [adminUsersProvider], success: 'อัปเดตสถานะบัญชีแล้ว')));
+                trailing: Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  if (ref.watch(useFirebaseLoginProvider))
+                    IconButton(
+                        tooltip: 'ยกเลิกการผูกบัญชี Firebase',
+                        onPressed: () => _unlinkFirebase(u),
+                        icon: const Icon(Icons.link_off_rounded, color: AppColors.warning)),
+                  Switch(
+                      value: u.isActive,
+                      onChanged: (v) => _run(() => ref.read(adminRepositoryProvider).setUserStatus(u.uid, v ? 'active' : 'suspended'),
+                          refresh: [adminUsersProvider], success: 'อัปเดตสถานะบัญชีแล้ว')),
+                ]));
           }),
         ]));
       case 1:
@@ -398,6 +407,50 @@ class _RoleDashboardScreenState extends ConsumerState<RoleDashboardScreen> {
 
   /// Runs a repository action, refreshes the affected providers and reports
   /// the outcome. Permission failures from rules/functions surface as a toast.
+  /// Asks for a reason, then unlinks the account from its Firebase user so the
+  /// person can sign in again after re-creating their Firebase account.
+  Future<void> _unlinkFirebase(AdminUser u) async {
+    final controller = TextEditingController();
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('ยกเลิกการผูกบัญชี Firebase'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('${u.email} จะผูกกับบัญชี Firebase ใหม่ได้ในการเข้าสู่ระบบครั้งถัดไป '
+              '(ต้องยืนยันอีเมลแล้ว) บทบาทและข้อมูลเดิมยังอยู่ครบ'),
+          const SizedBox(height: 12),
+          TextField(
+            controller: controller,
+            autofocus: true,
+            decoration: const InputDecoration(labelText: 'เหตุผล (บันทึกใน audit log)'),
+          ),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('ยกเลิก')),
+          FilledButton(
+              onPressed: () => Navigator.pop(context, controller.text.trim()),
+              child: const Text('ยกเลิกการผูก')),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (reason == null) return;
+    if (reason.length < 3) {
+      _toast('กรุณาระบุเหตุผลอย่างน้อย 3 ตัวอักษร');
+      return;
+    }
+    try {
+      await ref.read(adminRepositoryProvider).unlinkFirebase(u.uid, reason: reason);
+      ref.invalidate(adminUsersProvider);
+      ref.invalidate(auditLogProvider);
+      _toast('ยกเลิกการผูกแล้ว ผู้ใช้เข้าสู่ระบบด้วย Firebase ใหม่ได้');
+    } on ApiException catch (e) {
+      _toast(e.statusCode == 409 ? 'บัญชีนี้ยังไม่ได้ผูกกับ Firebase' : 'ดำเนินการไม่สำเร็จ (HTTP ${e.statusCode})');
+    } catch (_) {
+      _toast('ดำเนินการไม่สำเร็จ กรุณาลองใหม่');
+    }
+  }
+
   Future<void> _run(Future<void> Function() action,
       {required List<ProviderOrFamily> refresh, required String success}) async {
     try {
