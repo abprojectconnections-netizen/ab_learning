@@ -20,6 +20,7 @@
     ... -SkipFunctions   # Spark plan, or deploy without Cloud Functions
     ... -MockFunctions   # no Cloud Functions: function-backed screens are simulated
                          # (implies -SkipFunctions; shows a banner on those screens)
+    ... -SkipStorage     # project without Cloud Storage (new projects on Spark)
     ... -SeedOnly        # only (re)seed data, no build or deploy
 #>
 param(
@@ -28,6 +29,7 @@ param(
   [switch]$SeedOnly,
   [switch]$SkipFunctions,
   [switch]$MockFunctions,
+  [switch]$SkipStorage,
   [string]$ServiceAccountKey = '',
   [string]$WebAppId = ''   # needed only when the project has more than one Web app
 )
@@ -54,7 +56,7 @@ if ($Seed -or $SeedOnly) {
 
 Write-Host "This will update Firebase project '$Project':" -ForegroundColor Yellow
 if (-not $SeedOnly) {
-  Write-Host "  - Hosting (web app), Firestore rules + indexes, Storage rules$(if (-not $SkipFunctions) { ', Cloud Functions' })"
+  Write-Host "  - Hosting (web app), Firestore rules + indexes$(if (-not $SkipStorage) { ', Storage rules' })$(if (-not $SkipFunctions) { ', Cloud Functions' })"
   Write-Host "    (rules apply to EVERY app that uses this project)"
 }
 if ($Seed -or $SeedOnly) { Write-Host "  - Demo accounts (password Demo#12345) and ~2,000 demo-* documents (merge, nothing deleted)" }
@@ -87,7 +89,8 @@ if (-not $SeedOnly) {
   flutter build web --release --dart-define-from-file=$envFile
 
   Step "Deploying"
-  $only = 'hosting,firestore:rules,firestore:indexes,storage'
+  $only = 'hosting,firestore:rules,firestore:indexes'
+  if (-not $SkipStorage) { $only += ',storage' }
   if (-not $SkipFunctions) {
     Push-Location functions; npm ci; Pop-Location
     $only += ',functions'
