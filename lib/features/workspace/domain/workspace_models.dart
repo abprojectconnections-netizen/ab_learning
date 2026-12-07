@@ -135,6 +135,23 @@ class AuditEntry {
   });
 }
 
+/// An instructor payout request as the admin console shows it.
+class AdminPayout {
+  final String id;
+  final String instructorName;
+  final double amount;
+  final String status; // pending | paid
+  final DateTime? requestedAt;
+  const AdminPayout({
+    required this.id,
+    required this.instructorName,
+    required this.amount,
+    required this.status,
+    this.requestedAt,
+  });
+  bool get isPending => status == 'pending';
+}
+
 class SalesToday {
   final int count;
   final double total;

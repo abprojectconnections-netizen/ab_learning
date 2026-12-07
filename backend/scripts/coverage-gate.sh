@@ -16,7 +16,12 @@ go tool cover -func="$profile" | awk '
     for (i = 1; i < n; i++) pkg = pkg (i > 1 ? "/" : "") p[i]
     gsub(/%/, "", $NF); sum[pkg] += $NF; cnt[pkg]++
   }
-  END { for (k in sum) printf "  %-55s %5.1f%% (%d funcs, mean per function)\n", k, sum[k]/cnt[k], cnt[k] }' | sort
+  END { for (k in sum) printf "  %-55s %5.1f%% (%d funcs, mean per function)\n", k, sum[k]/cnt[k], cnt[k] }' | sort > coverage-by-package.txt
+cat coverage-by-package.txt
+# Surface the table as one CI annotation (step logs are not always at hand).
+if [ -n "${GITHUB_ACTIONS:-}" ]; then
+  printf '::notice title=coverage by package::%s\n' "$(sed 's/^ *//' coverage-by-package.txt | awk 'BEGIN{ORS="%0A"} {print}')"
+fi
 
 total="$(go tool cover -func="$profile" | awk '/^total:/ {gsub(/%/, "", $NF); print $NF}')"
 echo "Total statement coverage: ${total}% (minimum enforced: ${threshold}%)"

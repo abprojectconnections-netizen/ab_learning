@@ -145,4 +145,28 @@ class RestAdminRepository implements AdminRepository {
             ))
         .toList();
   }
+
+  @override
+  Future<List<AdminPayout>> payouts() async {
+    final rows = _list((await _api.get('/api/v1/admin/payouts?limit=200')).body);
+    return rows
+        .map((p) => AdminPayout(
+              id: '${p['id']}',
+              instructorName: '${p['instructor_name'] ?? ''}',
+              amount: (p['amount'] as num?)?.toDouble() ?? 0,
+              status: p['status'] == 'paid' ? 'paid' : 'pending',
+              requestedAt: DateTime.tryParse('${p['requested_on']}'),
+            ))
+        .toList();
+  }
+
+  @override
+  Future<void> markPayoutPaid(String payoutId, String reference) async {
+    final ref = reference.trim();
+    if (ref.length < 3 || ref.length > 150) {
+      throw ArgumentError.value(reference, 'reference', 'must be 3-150 characters');
+    }
+    await _api.post('/api/v1/admin/payouts/${_id(payoutId)}/paid',
+        body: {'reference': ref});
+  }
 }

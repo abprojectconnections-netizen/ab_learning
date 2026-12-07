@@ -42,11 +42,11 @@ type Question struct {
 
 // Attempt mirrors a row in `quiz_attempts`.
 type Attempt struct {
-	ID             int64
-	QuizID         int64
-	UserID         int64
-	ScorePct       float64
-	Passed         bool
-	SkillBreakdown map[string]float64
-	AttemptedAt    time.Time
+	ID             int64              `json:"id"`
+	QuizID         int64              `json:"quiz_id"`
+	UserID         int64              `json:"user_id"`
+	ScorePct       float64            `json:"score_pct"`
+	Passed         bool               `json:"passed"`
+	SkillBreakdown map[string]float64 `json:"skill_breakdown"`
+	AttemptedAt    time.Time          `json:"attempted_at"`
 }
