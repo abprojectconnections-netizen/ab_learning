@@ -25,6 +25,8 @@ func Register(mux *http.ServeMux, guard middleware.Guard, svc *Service) {
 	mux.Handle("PUT /api/v1/me/password", guard.Require(h.changePassword))
 	mux.Handle("GET /api/v1/me", guard.Require(h.me))
 	mux.Handle("PUT /api/v1/me", guard.Require(h.updateMe))
+	mux.Handle("GET /api/v1/me/instructor-application", guard.Require(h.instructorApplication))
+	mux.Handle("POST /api/v1/me/instructor-application", guard.Require(h.applyInstructor))
 }
 
 // metaFrom records who is calling. Only the socket address is used: forwarded

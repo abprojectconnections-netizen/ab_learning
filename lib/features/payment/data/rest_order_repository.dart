@@ -88,6 +88,16 @@ class RestOrderRepository implements OrderRepository {
   Future<void> confirmMockPayment(String orderId) => throw UnsupportedError(
       'Client-side payment confirmation is not available with the REST backend.');
 
+  @override
+  Future<void> simulateSandboxPayment(String orderId, {required bool succeed}) async {
+    final id = int.tryParse(orderId);
+    if (id == null) {
+      throw ArgumentError.value(orderId, 'orderId', 'not a numeric id');
+    }
+    await _api.post('/api/v1/sandbox/orders/$id/pay',
+        body: {'result': succeed ? 'success' : 'failed'});
+  }
+
   String _newIdempotencyKey() {
     final bytes = List<int>.generate(16, (_) => _random.nextInt(256));
     return 'app-${bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join()}';

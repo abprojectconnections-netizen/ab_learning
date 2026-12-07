@@ -20,6 +20,12 @@ abstract class OrderRepository {
     required String returnUrlTemplate,
     bool mockPayment = false,
   });
+
+  /// LOCAL/TEST with the Go API only: finishes a pending sandbox payment as
+  /// the payment provider would (success or failure), through the same path
+  /// as its signed webhook.
+  Future<void> simulateSandboxPayment(String orderId, {required bool succeed}) =>
+      throw UnsupportedError('Sandbox payments need the Go API backend.');
 }
 
 /// Result of [OrderRepository.startCourseCheckout]. When [checkoutUrl] is null

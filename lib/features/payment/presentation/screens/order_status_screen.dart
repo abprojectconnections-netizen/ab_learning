@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/order_providers.dart';
+import '../../../../core/config/api_config.dart';
+import '../../../../core/network/api_exception.dart';
 import '../../domain/order_model.dart';
 import '../../../../core/widgets/error_state.dart';
 import '../../../../core/widgets/status_badge.dart';
@@ -40,6 +42,31 @@ class _OrderStatusScreenState extends ConsumerState<OrderStatusScreen> {
     super.dispose();
   }
 
+  bool _paying = false;
+
+  Future<void> _simulate(bool succeed) async {
+    setState(() => _paying = true);
+    String message;
+    try {
+      await ref
+          .read(orderRepositoryProvider)
+          .simulateSandboxPayment(widget.orderId, succeed: succeed);
+      ref.invalidate(orderByIdProvider(widget.orderId));
+      message = succeed ? 'ชำระเงินสำเร็จ (Sandbox) ลงทะเบียนคอร์สแล้ว' : 'บันทึกการชำระเงินไม่สำเร็จ (Sandbox) แล้ว';
+    } on ApiException catch (e) {
+      message = switch (e.statusCode) {
+        404 => 'ไม่มีรายการรอชำระสำหรับคำสั่งซื้อนี้',
+        409 => 'API ไม่ได้ใช้ PAYMENT_PROVIDER=sandbox',
+        _ => 'ทำรายการไม่สำเร็จ (HTTP ${e.statusCode})',
+      };
+    } catch (_) {
+      message = 'ทำรายการไม่สำเร็จ กรุณาลองใหม่';
+    }
+    if (!mounted) return;
+    setState(() => _paying = false);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
   @override
   Widget build(BuildContext context) {
     final orderId = widget.orderId;
@@ -70,6 +97,20 @@ class _OrderStatusScreenState extends ConsumerState<OrderStatusScreen> {
                   Text('คำสั่งซื้อ #${order.id}', style: AppTextStyles.h3),
                   const SizedBox(height: AppSpacing.sm),
                   StatusBadge(kind: statusKind),
+                  if (order.status == OrderStatus.pending && ref.watch(sandboxPaymentsProvider)) ...[
+                    const SizedBox(height: AppSpacing.lg),
+                    const Text('Sandbox: เลือกผลการชำระเงิน (ไม่มีเงินจริง)'),
+                    const SizedBox(height: AppSpacing.sm),
+                    Wrap(spacing: AppSpacing.sm, children: [
+                      FilledButton.icon(
+                          onPressed: _paying ? null : () => _simulate(true),
+                          icon: const Icon(Icons.check),
+                          label: const Text('ชำระเงินสำเร็จ (Sandbox)')),
+                      OutlinedButton(
+                          onPressed: _paying ? null : () => _simulate(false),
+                          child: const Text('ชำระเงินไม่สำเร็จ')),
+                    ]),
+                  ],
                 ],
               ),
             ),

@@ -130,7 +130,13 @@ func main() {
 			log.Fatalf("payments: %v", err)
 		}
 		paymentGateway = gw
-		payment.Register(mux, guard, payment.NewService(payment.NewRepository(db), gw).WithReturnOrigins(cfg.CheckoutReturnOrigins))
+		paymentSvc := payment.NewService(payment.NewRepository(db), gw).WithReturnOrigins(cfg.CheckoutReturnOrigins)
+		payment.Register(mux, guard, paymentSvc)
+		if gw.Name() == payment.SandboxProvider && (cfg.Env == "dev" || cfg.Env == "test") {
+			// Lets the app finish a sandbox checkout without a payment provider.
+			payment.RegisterSandboxPay(mux, guard, paymentSvc)
+			log.Printf("payments: POST /api/v1/sandbox/orders/{id}/pay enabled (%s only)", cfg.Env)
+		}
 		if gw.Name() == payment.StripeProvider {
 			log.Printf("payments: STRIPE TEST MODE (test keys only, no real money moves)")
 		} else {

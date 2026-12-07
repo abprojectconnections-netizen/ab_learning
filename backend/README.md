@@ -32,6 +32,17 @@ accounts; they all use the password `Password123!`:
 These accounts are for local development only. The API refuses `SEED_DEV` in
 staging and production.
 
+## Local-only helpers (APP_ENV dev/test)
+
+- `POST /api/v1/sandbox/orders/{id}/pay` `{"result":"success"|"failed"}`:
+  finishes the caller's pending checkout through the same code path as a
+  signed `payment.succeeded`/`payment.failed` webhook (order, payment,
+  enrollment, `payment_events`). Only with `PAYMENT_PROVIDER=sandbox` and
+  APP_ENV dev/test; the app shows the buttons on the order status page.
+- `GET|POST /api/v1/me/instructor-application` `{"experience":"..."}`: a
+  learner applies (20-2000 characters, once); approving it in the admin
+  dashboard grants the INSTRUCTOR role (sign in again to pick it up).
+
 ## Sign in with Firebase (optional)
 
 With `FIREBASE_PROJECT_ID` set, the app can sign in with Firebase
