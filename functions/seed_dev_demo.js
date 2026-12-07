@@ -153,7 +153,15 @@ async function main() {
   // ---- Enrollments, payments, sales, progress, quiz attempts, certificates, reviews
   let txnNo = 0;
   let attemptNo = 0;
+  // Course card counters (avgRating, totalReviews, totalStudents), written once
+  // all enrollments and reviews below are known.
+  const stats = new Map();
+  const statOf = (courseId) => {
+    if (!stats.has(courseId)) stats.set(courseId, { students: 0, reviews: 0, ratingSum: 0 });
+    return stats.get(courseId);
+  };
   const enroll = (learner, course, when, done) => {
+    statOf(course.id).students += 1;
     if (course.price > 0) {
       const txn = `demo-txn-${String(++txnNo).padStart(3, '0')}`;
       add(`payment_mock/${txn}`, { studentId: learner.uid, courseId: course.id, amount: course.price, currency: 'THB', status: 'success', provider: 'demo', createdAt: when, paidAt: when });
@@ -162,7 +170,11 @@ async function main() {
     add(`enrollments/${learner.uid}_${course.id}`, { studentId: learner.uid, courseId: course.id, status: 'active', enrolledAt: when });
     for (let l = 1; l <= 3; l++) {
       if (!done && l > 1) continue;
-      add(`users/${learner.uid}/progress/${course.id}-l${l}`, { lessonId: `${course.id}-l${l}`, courseId: course.id, completed: done || l === 1, lastPositionSeconds: 300, updatedAt: when });
+      const complete = done || l === 1;
+      add(`users/${learner.uid}/progress/${course.id}-l${l}`, {
+        lessonId: `${course.id}-l${l}`, courseId: course.id, completed: complete,
+        percentComplete: complete ? 100 : 0, lastPositionSeconds: 300, updatedAt: when,
+      });
     }
     if (!done) return;
     const quizId = `demo-quiz-${course.id.slice(-2)}`;
@@ -171,9 +183,15 @@ async function main() {
     add(`certificates/${learner.uid}_${course.id}`, { studentId: learner.uid, learnerName: learner.name, courseId: course.id, courseTitle: course.title, verificationCode: code, issuedAt: when });
     add(`certificate_verifications/${code}`, { courseTitle: course.title, learnerName: learner.name, issuedAt: when });
   };
-  const review = (learner, course, k, when) => add(`course_reviews/${learner.uid}_${course.id}`, {
-    studentId: learner.uid, studentName: learner.name, courseId: course.id, rating: 3 + (k % 3), comment: COMMENTS[k % COMMENTS.length], createdAt: when,
-  });
+  const review = (learner, course, k, when) => {
+    const rating = 3 + (k % 3);
+    const st = statOf(course.id);
+    st.reviews += 1;
+    st.ratingSum += rating;
+    add(`course_reviews/${learner.uid}_${course.id}`, {
+      studentId: learner.uid, studentName: learner.name, courseId: course.id, rating, comment: COMMENTS[k % COMMENTS.length], createdAt: when,
+    });
+  };
   // learner@demo.test is enrolled in all 40 courses; half finished with a certificate.
   courses.forEach((c, i) => {
     const when = daysAgo(80 - i);
@@ -190,6 +208,15 @@ async function main() {
       review(learner, c, k + j, when);
     });
     enroll(learner, free[k % free.length], daysAgo(40 - (k % 30)), false);
+  });
+
+  courses.forEach((c) => {
+    const st = statOf(c.id);
+    add(`courses/${c.id}`, {
+      totalStudents: st.students,
+      totalReviews: st.reviews,
+      avgRating: st.reviews ? Math.round((st.ratingSum / st.reviews) * 10) / 10 : 0,
+    });
   });
 
   // ---- Payouts: 40 for instructor@demo.test + 10 for the others ---------------

@@ -66,11 +66,27 @@ class FirebaseProgressRepository implements ProgressRepository {
       if (!courseSnapshot.exists) continue;
       final data = courseSnapshot.data()!;
       final progress = await getProgress(courseId);
+      var totalLessons = 0;
+      try {
+        final lessons = await _firestore
+            .collection('courses')
+            .doc(courseId)
+            .collection('lessons')
+            .count()
+            .get();
+        totalLessons = lessons.count ?? 0;
+      } on FirebaseException {
+        // e.g. the course was unpublished: keep the stored average.
+      }
       summaries.add(EnrolledCourseSummary(
         courseId: courseId,
         title: data['title'] as String? ?? '',
         thumbnailUrl: data['thumbnailUrl'] as String? ?? '',
-        percentComplete: progress.percentComplete,
+        percentComplete: coursePercent(
+          completedLessons: progress.completedLectureIds.length,
+          totalLessons: totalLessons,
+          fallback: progress.percentComplete,
+        ),
       ));
     }
     return summaries;
@@ -89,4 +105,18 @@ class FirebaseProgressRepository implements ProgressRepository {
       'updatedAt': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
   }
+}
+
+/// Completed lessons out of all lessons of the course (same rule as the
+/// lesson screen). Progress documents exist only for lessons the learner
+/// opened, so averaging them would show 100% after the first lesson.
+/// [fallback] is used when the lesson count is unknown.
+double coursePercent({
+  required int completedLessons,
+  required int totalLessons,
+  double fallback = 0,
+}) {
+  if (totalLessons <= 0) return fallback;
+  final percent = completedLessons * 100 / totalLessons;
+  return percent > 100 ? 100 : percent;
 }

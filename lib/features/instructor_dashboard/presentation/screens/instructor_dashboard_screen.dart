@@ -9,6 +9,7 @@ import '../../../../core/widgets/app_button.dart';
 import '../../../../core/router/route_paths.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/widgets/course_thumbnail.dart';
 
 class InstructorDashboardScreen extends ConsumerWidget {
   const InstructorDashboardScreen({super.key});
@@ -51,18 +52,7 @@ class InstructorDashboardScreen extends ConsumerWidget {
               ...courses.map((c) => Card(
                     margin: const EdgeInsets.only(bottom: AppSpacing.sm),
                     child: ListTile(
-                      leading: Image.network(
-                        c.thumbnailUrl,
-                        width: 60,
-                        height: 60,
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) => Container(
-                          width: 60,
-                          height: 60,
-                          color: Colors.black12,
-                          child: const Icon(Icons.image_not_supported_outlined),
-                        ),
-                      ),
+                      leading: CourseThumbnail(url: c.thumbnailUrl, seed: c.title, width: 60, height: 60, iconSize: 24),
                       title: Text(c.title, style: AppTextStyles.bodyLarge),
                       subtitle: Text(
                           '${c.totalStudents} นักเรียน • ⭐ ${c.avgRating.toStringAsFixed(1)}',

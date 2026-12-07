@@ -5,6 +5,7 @@ import '../../features/marketplace/domain/course_model.dart';
 import '../router/route_paths.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
+import 'course_thumbnail.dart';
 
 const double kCourseCardHeight = 310;
 
@@ -57,14 +58,7 @@ class CourseCard extends StatelessWidget {
                     child: SizedBox(
                       height: 150,
                       width: double.infinity,
-                      child: Image.network(
-                        c.thumbnailUrl,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => Container(
-                          color: AppColors.gray200,
-                          child: const Icon(Icons.image_not_supported_outlined, color: AppColors.gray400),
-                        ),
-                      ),
+                      child: CourseThumbnail(url: c.thumbnailUrl, seed: c.title, iconSize: 44),
                     ),
                   ),
                   Positioned(
