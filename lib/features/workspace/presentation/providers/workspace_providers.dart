@@ -92,5 +92,8 @@ final pendingCoursesProvider = FutureProvider.autoDispose<List<PendingCourse>>(
 final salesTodayProvider = FutureProvider.autoDispose<SalesToday>(
     (ref) => ref.watch(adminRepositoryProvider).salesToday());
 
+final adminPayoutsProvider = FutureProvider.autoDispose<List<AdminPayout>>(
+    (ref) => ref.watch(adminRepositoryProvider).payouts());
+
 final auditLogProvider = FutureProvider.autoDispose<List<AuditEntry>>(
     (ref) => ref.watch(adminRepositoryProvider).auditLog());

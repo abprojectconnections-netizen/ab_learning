@@ -286,6 +286,13 @@ abstract class AdminRepository {
   Future<void> reviewCourse(String courseId, {required bool approve});
   Future<SalesToday> salesToday();
   Future<List<AuditEntry>> auditLog({int limit = 50});
+
+  /// Instructor payout requests, pending first.
+  Future<List<AdminPayout>> payouts();
+
+  /// Records that a pending payout was paid outside the platform (e.g. a bank
+  /// transfer). [reference] is the transfer reference; nothing is moved here.
+  Future<void> markPayoutPaid(String payoutId, String reference);
 }
 
 class FirebaseAdminRepository implements AdminRepository {
@@ -381,6 +388,43 @@ class FirebaseAdminRepository implements AdminRepository {
       'reviewedBy': _uidOf(_auth),
       'updatedAt': FieldValue.serverTimestamp(),
     });
+  }
+
+  @override
+  Future<List<AdminPayout>> payouts() async {
+    final result = await _db
+        .collection('payouts')
+        .orderBy('requestedAt', descending: true)
+        .limit(100)
+        .get();
+    final names = <String, String>{};
+    final out = <AdminPayout>[];
+    for (final doc in result.docs) {
+      final d = doc.data();
+      final uid = '${d['instructorId'] ?? ''}';
+      if (uid.isNotEmpty && !names.containsKey(uid)) {
+        final user = await _db.collection('users').doc(uid).get();
+        names[uid] = (user.data()?['displayName'] as String?) ??
+            (user.data()?['email'] as String?) ??
+            uid;
+      }
+      out.add(AdminPayout(
+        id: doc.id,
+        instructorName: names[uid] ?? uid,
+        amount: (d['amount'] as num?)?.toDouble() ?? 0,
+        status: '${d['status'] ?? 'pending'}',
+        requestedAt: (d['requestedAt'] as Timestamp?)?.toDate(),
+      ));
+    }
+    out.sort((a, b) => (b.isPending ? 1 : 0) - (a.isPending ? 1 : 0));
+    return out;
+  }
+
+  @override
+  Future<void> markPayoutPaid(String payoutId, String reference) async {
+    await _functions
+        .httpsCallable('markPayoutPaid')
+        .call<Object?>({'payoutId': payoutId, 'reference': reference.trim()});
   }
 
   @override
