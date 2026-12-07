@@ -251,6 +251,19 @@ class MockCloudCallables implements CloudCallables {
         return {'memberId': _state.nextId('member')};
 
       // ---- Administration -------------------------------------------------
+      case 'markPayoutPaid':
+        // Same validation as functions/index.js; nothing is recorded.
+        final reference = (args['reference'] as String? ?? '').trim();
+        if ((args['payoutId'] as String? ?? '').isEmpty) {
+          throw FirebaseFunctionsException(
+              code: 'invalid-argument', message: 'payoutId is required.');
+        }
+        if (reference.length < 3 || reference.length > 150) {
+          throw FirebaseFunctionsException(
+              code: 'invalid-argument',
+              message: 'A transfer reference (3-150 characters) is required.');
+        }
+        return {'status': 'paid', 'simulated': true};
       case 'setUserRole':
       case 'adminSetUserStatus':
       case 'approveInstructorApplication':

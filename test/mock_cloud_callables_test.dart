@@ -140,6 +140,18 @@ void main() {
       }
     });
 
+    test('marking a payout paid validates like the server, records nothing',
+        () async {
+      final m = mock();
+      expect(
+          await m.call('markPayoutPaid', {'payoutId': 'p1', 'reference': ' TX-123 '}),
+          {'status': 'paid', 'simulated': true});
+      expect(() => m.call('markPayoutPaid', {'payoutId': 'p1', 'reference': 'x'}),
+          throwsFunctionsError('invalid-argument'));
+      expect(() => m.call('markPayoutPaid', {'reference': 'TX-123'}),
+          throwsFunctionsError('invalid-argument'));
+    });
+
     test('a saved quiz draft is returned for editing', () async {
       final m = mock();
       final saved = await m.call('saveQuiz', {

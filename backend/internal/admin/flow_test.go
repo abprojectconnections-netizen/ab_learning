@@ -79,8 +79,9 @@ func (f *adminFlow) expectGetUser(id int64, role, status string) {
 	f.mock.ExpectQuery(`FROM users u JOIN roles r ON r.id=u.role_id LEFT JOIN profiles p ON p.user_id=u.id\s+WHERE u.id = \?`).
 		WithArgs(id).
 		WillReturnRows(sqlmock.NewRows(userColumns).AddRow(id, "u@example.test", role, status, "Ann", "Lee", time.Now(), nil))
-	f.mock.ExpectQuery(`SELECT COUNT\(\*\), COALESCE\(SUM\(grand_total\),0\) FROM orders`).WithArgs(id).
-		WillReturnRows(sqlmock.NewRows([]string{"n", "s"}).AddRow(2, 1580.0))
+	// The same query also reports firebase_linked (#35); its arguments are id twice.
+	f.mock.ExpectQuery(`SELECT COUNT\(\*\), COALESCE\(SUM\(grand_total\),0\),`).WithArgs(id, id).
+		WillReturnRows(sqlmock.NewRows([]string{"n", "s", "linked"}).AddRow(2, 1580.0, false))
 }
 
 func TestAdminRoutesRejectOtherRoles(t *testing.T) {
@@ -448,5 +449,47 @@ func TestAdminPayoutsEndpoints(t *testing.T) {
 		code(t, f.admin(http.MethodPost, "/api/v1/admin/payouts/x/paid", `{}`), http.StatusBadRequest)
 		code(t, f.admin(http.MethodPost, "/api/v1/admin/payouts/7/paid", `{`), http.StatusBadRequest)
 		code(t, f.admin(http.MethodPost, "/api/v1/admin/payouts/7/paid", `{"reference":"x"}`), http.StatusUnprocessableEntity)
+	})
+}
+
+func TestUnlinkFirebaseFlow(t *testing.T) {
+	t.Run("unlinks, audits and returns the user", func(t *testing.T) {
+		f := newAdminFlow(t)
+		f.expectGetUser(5, "LEARNER", "active") // AuthorizeUserChange
+		f.mock.ExpectBegin()
+		f.mock.ExpectQuery(`SELECT firebase_uid FROM users WHERE id = \? FOR UPDATE`).WithArgs(int64(5)).
+			WillReturnRows(sqlmock.NewRows([]string{"firebase_uid"}).AddRow("old-fb"))
+		f.mock.ExpectExec(`UPDATE users SET firebase_uid = NULL`).WithArgs(int64(5)).WillReturnResult(sqlmock.NewResult(0, 1))
+		f.mock.ExpectExec(`INSERT INTO audit_logs`).
+			WithArgs(int64(1), "user.firebase_unlink", "user", int64(5), `{"previous_firebase_uid":"old-fb","reason":"new Firebase account"}`).
+			WillReturnResult(sqlmock.NewResult(1, 1))
+		f.mock.ExpectCommit()
+		f.expectGetUser(5, "LEARNER", "active")
+		code(t, f.admin(http.MethodPost, "/api/v1/admin/users/5/firebase-unlink", `{"reason":" new Firebase account "}`), http.StatusOK)
+	})
+	t.Run("not linked", func(t *testing.T) {
+		f := newAdminFlow(t)
+		f.expectGetUser(5, "LEARNER", "active")
+		f.mock.ExpectBegin()
+		f.mock.ExpectQuery(`SELECT firebase_uid FROM users`).WithArgs(int64(5)).
+			WillReturnRows(sqlmock.NewRows([]string{"firebase_uid"}).AddRow(nil))
+		f.mock.ExpectRollback()
+		code(t, f.admin(http.MethodPost, "/api/v1/admin/users/5/firebase-unlink", `{"reason":"again"}`), http.StatusConflict)
+	})
+	t.Run("reason required", func(t *testing.T) {
+		f := newAdminFlow(t)
+		f.expectGetUser(5, "LEARNER", "active")
+		code(t, f.admin(http.MethodPost, "/api/v1/admin/users/5/firebase-unlink", `{"reason":" "}`), http.StatusUnprocessableEntity)
+	})
+	t.Run("another admin needs a super admin", func(t *testing.T) {
+		f := newAdminFlow(t)
+		f.expectGetUser(2, "ADMIN", "active")
+		code(t, f.admin(http.MethodPost, "/api/v1/admin/users/2/firebase-unlink", `{"reason":"test"}`), http.StatusForbidden)
+	})
+	t.Run("own account and bad input", func(t *testing.T) {
+		f := newAdminFlow(t)
+		code(t, f.as(middleware.RoleSuperAdmin, http.MethodPost, "/api/v1/admin/users/1/firebase-unlink", `{"reason":"self"}`), http.StatusForbidden)
+		code(t, f.admin(http.MethodPost, "/api/v1/admin/users/x/firebase-unlink", `{"reason":"x"}`), http.StatusBadRequest)
+		code(t, f.admin(http.MethodPost, "/api/v1/admin/users/5/firebase-unlink", `not json`), http.StatusBadRequest)
 	})
 }

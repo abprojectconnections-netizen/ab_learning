@@ -422,9 +422,8 @@ class FirebaseAdminRepository implements AdminRepository {
 
   @override
   Future<void> markPayoutPaid(String payoutId, String reference) async {
-    await _functions
-        .httpsCallable('markPayoutPaid')
-        .call<Object?>({'payoutId': payoutId, 'reference': reference.trim()});
+    await _callables.call(
+        'markPayoutPaid', {'payoutId': payoutId, 'reference': reference.trim()});
   }
 
   @override
