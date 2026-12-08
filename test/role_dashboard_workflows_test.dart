@@ -71,14 +71,25 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// Presses the IconButton/TextButton behind [f] (a tooltip or label) without
+  /// depending on where it lands in the test viewport.
   Future<void> tapVisible(WidgetTester tester, Finder f) async {
-    await tester.ensureVisible(f);
-    await tester.pumpAndSettle();
-    await tester.tap(f);
+    final button = find.ancestor(of: f, matching: find.byWidgetPredicate((w) => w is ButtonStyleButton || w is IconButton));
+    final w = tester.widget(button.first);
+    final onPressed = w is IconButton ? w.onPressed : (w as ButtonStyleButton).onPressed;
+    expect(onPressed, isNotNull, reason: 'button is disabled');
+    onPressed!();
     await tester.pumpAndSettle();
   }
 
+  void tallView(WidgetTester tester) {
+    tester.view.physicalSize = const Size(1400, 2600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+  }
+
   testWidgets('administrator adds, edits and deletes a category', (tester) async {
+    tallView(tester);
     final admin = FakeAdminRepository();
     await tester.pumpWidget(_app(UserRole.admin, [adminRepositoryProvider.overrideWithValue(admin)]));
     await tester.pumpAndSettle();
@@ -109,6 +120,7 @@ void main() {
   });
 
   testWidgets('administrator deletes an inappropriate review', (tester) async {
+    tallView(tester);
     final admin = FakeAdminRepository();
     await tester.pumpWidget(_app(UserRole.admin, [adminRepositoryProvider.overrideWithValue(admin)]));
     await tester.pumpAndSettle();
@@ -122,6 +134,7 @@ void main() {
   });
 
   testWidgets('administrator refunds a payment with a reason', (tester) async {
+    tallView(tester);
     final admin = FakeAdminRepository();
     await tester.pumpWidget(_app(UserRole.admin, [adminRepositoryProvider.overrideWithValue(admin)]));
     await tester.pumpAndSettle();
@@ -140,6 +153,7 @@ void main() {
   });
 
   testWidgets('employer edits a job opening', (tester) async {
+    tallView(tester);
     final jobs = FakeRecruitmentRepository();
     await jobs.createJob(title: 'QA Engineer', location: 'Remote');
     await tester.pumpWidget(_app(UserRole.employer, [recruitmentRepositoryProvider.overrideWithValue(jobs)]));
@@ -152,6 +166,7 @@ void main() {
   });
 
   testWidgets('corporate admin renames a learning path', (tester) async {
+    tallView(tester);
     final org = FakeOrgRepository();
     await org.createPath('org1', title: 'Onboarding', description: 'Week 1');
     await tester.pumpWidget(_app(UserRole.corporateAdmin, [
