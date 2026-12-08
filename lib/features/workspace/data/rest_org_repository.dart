@@ -122,6 +122,16 @@ class RestOrgRepository implements OrgRepository {
         .toList();
   }
 
+  @override
+  Future<void> updatePath(String pathId,
+      {required String title, required String description, List<String>? courseIds}) async {
+    await _api.put('/api/v1/corporate/learning-paths/${_id(pathId)}', body: {
+      'name': title.trim(),
+      'goal': description.trim(),
+      if (courseIds != null) 'course_ids': [for (final id in courseIds) _id(id)],
+    });
+  }
+
   /// New paths start as drafts (they may have no courses yet).
   @override
   Future<void> createPath(String orgId,

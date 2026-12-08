@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/ablearning/api/internal/middleware"
 	"github.com/ablearning/api/internal/platform"
@@ -148,12 +149,28 @@ func (h *Handler) setJobStatus(w http.ResponseWriter, r *http.Request) {
 		platform.WriteError(w, err)
 		return
 	}
+	// {"status": ...} opens/closes the job; {"title", "location",
+	// "description"} edits its details; both may be sent together.
 	var body struct {
-		Status string `json:"status"`
+		Status      string  `json:"status"`
+		Title       *string `json:"title"`
+		Location    string  `json:"location"`
+		Description string  `json:"description"`
 	}
 	if err := platform.DecodeJSON(r, &body); err != nil {
 		platform.WriteError(w, platform.ErrValidation("invalid JSON body"))
 		return
+	}
+	if body.Title != nil {
+		in := CreateJobInput{Title: *body.Title, Location: body.Location, Description: body.Description}
+		if err := h.service.UpdateJob(r.Context(), userID, jobID, in); err != nil {
+			platform.WriteError(w, err)
+			return
+		}
+		if body.Status == "" {
+			platform.WriteJSON(w, http.StatusOK, map[string]string{"title": strings.TrimSpace(*body.Title)})
+			return
+		}
 	}
 	if err := h.service.SetJobStatus(r.Context(), userID, jobID, body.Status); err != nil {
 		platform.WriteError(w, err)

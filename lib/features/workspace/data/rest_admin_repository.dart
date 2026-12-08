@@ -169,4 +169,93 @@ class RestAdminRepository implements AdminRepository {
     await _api.post('/api/v1/admin/payouts/${_id(payoutId)}/paid',
         body: {'reference': ref});
   }
+
+  // ---- payments, reviews, categories --------------------------------------
+
+  @override
+  bool get supportsCatalog => true;
+
+  static double _num(Object? v) => v is num ? v.toDouble() : double.tryParse('$v') ?? 0;
+
+  @override
+  Future<List<AdminPayment>> payments({String status = ''}) async {
+    final path = status.isEmpty
+        ? '/api/v1/admin/payments'
+        : Uri(path: '/api/v1/admin/payments', queryParameters: {'status': status}).toString();
+    return _list((await _api.get(path)).body)
+        .map((p) => AdminPayment(
+              id: '${p['id']}',
+              orderCode: '${p['order_code'] ?? ''}',
+              userEmail: '${p['user_email'] ?? ''}',
+              amount: _num(p['amount']),
+              refundedAmount: _num(p['refunded_amount']),
+              method: '${p['method'] ?? ''}',
+              status: '${p['status'] ?? ''}',
+              orderStatus: '${p['order_status'] ?? ''}',
+              paidAt: DateTime.tryParse('${p['paid_at'] ?? ''}')?.toLocal(),
+            ))
+        .toList();
+  }
+
+  @override
+  Future<void> refundPayment(String paymentId, {double? amount, required String reason}) async {
+    await _api.post('/api/v1/admin/payments/${_id(paymentId)}/refund', body: {
+      if (amount != null) 'amount': amount,
+      'reason': reason.trim(),
+    });
+  }
+
+  @override
+  Future<List<AdminReview>> reviews({String query = '', int maxRating = 0}) async {
+    final q = {
+      if (query.trim().isNotEmpty) 'q': query.trim(),
+      if (maxRating > 0) 'max_rating': '$maxRating',
+    };
+    final path = Uri(path: '/api/v1/admin/reviews', queryParameters: q.isEmpty ? null : q).toString();
+    return _list((await _api.get(path)).body)
+        .map((r) => AdminReview(
+              id: '${r['id']}',
+              courseId: '${r['course_id']}',
+              courseTitle: '${r['course_title'] ?? ''}',
+              reviewerName: '${r['reviewer_name'] ?? ''}',
+              reviewerEmail: '${r['reviewer_email'] ?? ''}',
+              rating: (r['rating'] as num?)?.toInt() ?? 0,
+              comment: '${r['comment'] ?? ''}',
+              createdAt: DateTime.tryParse('${r['created_at'] ?? ''}')?.toLocal(),
+            ))
+        .toList();
+  }
+
+  @override
+  Future<void> deleteReview(String reviewId) async {
+    await _api.delete('/api/v1/admin/reviews/${_id(reviewId)}');
+  }
+
+  @override
+  Future<List<AdminCategory>> categories() async {
+    return _list((await _api.get('/api/v1/admin/categories')).body)
+        .map((c) => AdminCategory(
+              id: '${c['id']}',
+              nameTh: '${c['name_th'] ?? ''}',
+              nameEn: '${c['name_en'] ?? ''}',
+              slug: '${c['slug'] ?? ''}',
+              courseCount: (c['course_count'] as num?)?.toInt() ?? 0,
+            ))
+        .toList();
+  }
+
+  @override
+  Future<void> saveCategory({String? id, required String nameTh, required String nameEn, String slug = ''}) async {
+    final body = {'name_th': nameTh.trim(), 'name_en': nameEn.trim(), 'slug': slug.trim()};
+    if (id == null) {
+      await _api.post('/api/v1/admin/categories', body: body);
+    } else {
+      await _api.put('/api/v1/admin/categories/${_id(id)}', body: body);
+    }
+  }
+
+  @override
+  Future<void> deleteCategory(String id) async {
+    await _api.delete('/api/v1/admin/categories/${_id(id)}');
+  }
 }

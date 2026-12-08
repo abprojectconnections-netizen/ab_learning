@@ -58,11 +58,13 @@ class JobPosting {
   final String title;
   final String location;
   final String status; // open | closed
+  final String description;
   const JobPosting({
     required this.id,
     required this.title,
     required this.location,
     required this.status,
+    this.description = '',
   });
   bool get isOpen => status == 'open';
 }
@@ -156,4 +158,68 @@ class SalesToday {
   final int count;
   final double total;
   const SalesToday({required this.count, required this.total});
+}
+
+/// A payment as administrators see it (Go API).
+class AdminPayment {
+  final String id;
+  final String orderCode;
+  final String userEmail;
+  final double amount;
+  final double refundedAmount;
+  final String method;
+  final String status; // pending | success | failed | refunded
+  final String orderStatus;
+  final DateTime? paidAt;
+  const AdminPayment({
+    required this.id,
+    required this.orderCode,
+    required this.userEmail,
+    required this.amount,
+    required this.refundedAmount,
+    required this.method,
+    required this.status,
+    required this.orderStatus,
+    this.paidAt,
+  });
+  double get refundable => (amount - refundedAmount).clamp(0, amount).toDouble();
+  bool get canRefund => status == 'success' && refundable > 0;
+}
+
+/// A course review as moderators see it.
+class AdminReview {
+  final String id;
+  final String courseId;
+  final String courseTitle;
+  final String reviewerName;
+  final String reviewerEmail;
+  final int rating;
+  final String comment;
+  final DateTime? createdAt;
+  const AdminReview({
+    required this.id,
+    required this.courseId,
+    required this.courseTitle,
+    required this.reviewerName,
+    required this.reviewerEmail,
+    required this.rating,
+    required this.comment,
+    this.createdAt,
+  });
+}
+
+/// A course category with how many courses use it.
+class AdminCategory {
+  final String id;
+  final String nameTh;
+  final String nameEn;
+  final String slug;
+  final int courseCount;
+  const AdminCategory({
+    required this.id,
+    required this.nameTh,
+    required this.nameEn,
+    required this.slug,
+    required this.courseCount,
+  });
 }

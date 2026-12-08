@@ -267,6 +267,67 @@ func (r *Repository) SetPathStatus(ctx context.Context, orgID, pathID int64, sta
 	return nil
 }
 
+func (r *Repository) UpdatePath(ctx context.Context, orgID, pathID int64, in UpdatePathInput) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var status string
+	err = tx.QueryRowContext(ctx, `SELECT status FROM learning_paths WHERE id = ? AND organization_id = ? FOR UPDATE`, pathID, orgID).Scan(&status)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE learning_paths SET name = ?, goal = ?, deadline = ? WHERE id = ?`,
+		in.Name, in.Goal, in.Deadline, pathID); err != nil {
+		return err
+	}
+	if in.CourseIDs != nil {
+		ids := *in.CourseIDs
+		if len(ids) == 0 && status == "active" {
+			return ValidationError{"an active path needs at least one course"}
+		}
+		rows, err := tx.QueryContext(ctx, `SELECT course_id FROM learning_path_courses WHERE learning_path_id = ?`, pathID)
+		if err != nil {
+			return err
+		}
+		current := map[int64]bool{}
+		for rows.Next() {
+			var id int64
+			if err := rows.Scan(&id); err != nil {
+				rows.Close()
+				return err
+			}
+			current[id] = true
+		}
+		rows.Close()
+		for _, cid := range ids {
+			if current[cid] {
+				continue
+			}
+			// Newly added courses must be published; existing ones stay.
+			var x int
+			if err := tx.QueryRowContext(ctx, `SELECT 1 FROM courses WHERE id = ? AND status = 'published'`, cid).Scan(&x); errors.Is(err, sql.ErrNoRows) {
+				return fmt.Errorf("%w: course %d is not available", ErrNotFound, cid)
+			} else if err != nil {
+				return err
+			}
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM learning_path_courses WHERE learning_path_id = ?`, pathID); err != nil {
+			return err
+		}
+		for _, cid := range ids {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO learning_path_courses (learning_path_id, course_id) VALUES (?, ?)`, pathID, cid); err != nil {
+				return err
+			}
+		}
+	}
+	return tx.Commit()
+}
+
 // MyPaths lists active learning paths of the organizations the user is an
 // active member of.
 func (r *Repository) MyPaths(ctx context.Context, userID int64) ([]MyPath, error) {

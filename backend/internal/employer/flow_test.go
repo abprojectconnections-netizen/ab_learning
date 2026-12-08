@@ -306,3 +306,51 @@ func TestApplyHTTP(t *testing.T) {
 		wantCode(t, f.send("", http.MethodPost, "/api/v1/jobs/1/apply", ""), http.StatusUnauthorized)
 	})
 }
+
+func TestEditJobDetailsHTTP(t *testing.T) {
+	t.Run("edits own job", func(t *testing.T) {
+		f := newEmpFlow(t)
+		f.linked()
+		f.mock.ExpectExec(`UPDATE jobs SET title = \?, description = \?, location = \?\s+WHERE id = \? AND employer_id = \?`).
+			WithArgs("Senior Go Dev", "Build APIs", "Chiang Mai", int64(1), int64(3)).WillReturnResult(sqlmock.NewResult(0, 1))
+		rec := f.employer(http.MethodPut, "/api/v1/employer/jobs/1", `{"title":" Senior Go Dev ","location":"Chiang Mai","description":"Build APIs"}`)
+		wantCode(t, rec, http.StatusOK)
+		if !strings.Contains(rec.Body.String(), `"title":"Senior Go Dev"`) {
+			t.Errorf("body = %s", rec.Body.String())
+		}
+	})
+	t.Run("edits and closes together", func(t *testing.T) {
+		f := newEmpFlow(t)
+		f.linked()
+		f.mock.ExpectExec(`UPDATE jobs SET title`).WillReturnResult(sqlmock.NewResult(0, 1))
+		f.linked()
+		f.mock.ExpectQuery(`SELECT employer_id FROM jobs WHERE id = \?`).WillReturnRows(sqlmock.NewRows([]string{"e"}).AddRow(int64(3)))
+		f.mock.ExpectExec(`UPDATE jobs SET status = \?`).WithArgs("closed", int64(1)).WillReturnResult(sqlmock.NewResult(0, 1))
+		wantCode(t, f.employer(http.MethodPut, "/api/v1/employer/jobs/1", `{"title":"Go Dev","status":"closed"}`), http.StatusOK)
+	})
+	t.Run("unchanged save of own job is ok", func(t *testing.T) {
+		f := newEmpFlow(t)
+		f.linked()
+		f.mock.ExpectExec(`UPDATE jobs SET title`).WillReturnResult(sqlmock.NewResult(0, 0))
+		f.mock.ExpectQuery(`SELECT COUNT\(\*\) FROM jobs WHERE id = \? AND employer_id = \?`).WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(1))
+		wantCode(t, f.employer(http.MethodPut, "/api/v1/employer/jobs/1", `{"title":"Go Dev"}`), http.StatusOK)
+	})
+	t.Run("another employer's job is 404", func(t *testing.T) {
+		f := newEmpFlow(t)
+		f.linked()
+		f.mock.ExpectExec(`UPDATE jobs SET title`).WillReturnResult(sqlmock.NewResult(0, 0))
+		f.mock.ExpectQuery(`SELECT COUNT\(\*\) FROM jobs`).WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(0))
+		wantCode(t, f.employer(http.MethodPut, "/api/v1/employer/jobs/1", `{"title":"Go Dev"}`), http.StatusNotFound)
+	})
+	t.Run("validation", func(t *testing.T) {
+		f := newEmpFlow(t)
+		wantCode(t, f.employer(http.MethodPut, "/api/v1/employer/jobs/1", `{"title":"Go"}`), http.StatusBadRequest)
+		wantCode(t, f.employer(http.MethodPut, "/api/v1/employer/jobs/1", `{"title":"Go Dev","location":"`+strings.Repeat("x", 151)+`"}`), http.StatusBadRequest)
+	})
+	t.Run("database error", func(t *testing.T) {
+		f := newEmpFlow(t)
+		f.linked()
+		f.mock.ExpectExec(`UPDATE jobs SET title`).WillReturnError(errors.New("down"))
+		wantCode(t, f.employer(http.MethodPut, "/api/v1/employer/jobs/1", `{"title":"Go Dev"}`), http.StatusInternalServerError)
+	})
+}

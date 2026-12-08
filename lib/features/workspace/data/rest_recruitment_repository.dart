@@ -32,6 +32,7 @@ class RestRecruitmentRepository implements RecruitmentRepository {
               title: '${j['title'] ?? ''}',
               location: '${j['location'] ?? ''}',
               status: j['status'] == 'closed' ? 'closed' : 'open',
+              description: '${j['description'] ?? ''}',
             ))
         .toList();
   }
@@ -50,6 +51,16 @@ class RestRecruitmentRepository implements RecruitmentRepository {
     }
     await _api.put('/api/v1/employer/jobs/${_id(jobId)}',
         body: {'status': status});
+  }
+
+  @override
+  Future<void> updateJob(String jobId,
+      {required String title, required String location, String description = ''}) async {
+    await _api.put('/api/v1/employer/jobs/${_id(jobId)}', body: {
+      'title': title.trim(),
+      'location': location.trim(),
+      'description': description.trim(),
+    });
   }
 
   @override

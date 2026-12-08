@@ -1,5 +1,6 @@
 import 'package:ab_learning/core/router/role_guard.dart';
 import 'package:ab_learning/features/auth/presentation/screens/role_dashboard_screen.dart';
+import 'package:ab_learning/features/marketplace/presentation/providers/course_providers.dart';
 import 'package:ab_learning/features/workspace/presentation/providers/workspace_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -60,5 +61,109 @@ void main() {
     await tester.pumpAndSettle();
     expect(admin.lastReview, 'published');
     expect(find.text('Flutter พื้นฐาน'), findsNothing);
+  });
+
+  Future<void> openTab(WidgetTester tester, String label) async {
+    final chip = find.widgetWithText(ChoiceChip, label);
+    await tester.ensureVisible(chip);
+    await tester.pumpAndSettle();
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> tapVisible(WidgetTester tester, Finder f) async {
+    await tester.ensureVisible(f);
+    await tester.pumpAndSettle();
+    await tester.tap(f);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('administrator adds, edits and deletes a category', (tester) async {
+    final admin = FakeAdminRepository();
+    await tester.pumpWidget(_app(UserRole.admin, [adminRepositoryProvider.overrideWithValue(admin)]));
+    await tester.pumpAndSettle();
+    await openTab(tester, 'หมวดหมู่');
+    expect(find.text('โปรแกรมมิ่ง · Programming'), findsOneWidget);
+    // In use: delete is disabled.
+    expect(tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.delete_outline)).onPressed, isNull);
+
+    await tester.tap(find.text('เพิ่มหมวดหมู่'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).at(0), 'ข้อมูล');
+    await tester.enterText(find.byType(TextField).at(1), 'Data');
+    await tester.tap(find.text('บันทึก'));
+    await tester.pumpAndSettle();
+    expect(admin.categoryList.last.nameEn, 'Data');
+    expect(find.text('ข้อมูล · Data'), findsOneWidget);
+
+    await tapVisible(tester, find.byTooltip('แก้ไขหมวดหมู่').last);
+    await tester.enterText(find.byType(TextField).at(1), 'Data Science');
+    await tester.tap(find.text('บันทึก'));
+    await tester.pumpAndSettle();
+    expect(find.text('ข้อมูล · Data Science'), findsOneWidget);
+
+    await tapVisible(tester, find.byTooltip('ลบหมวดหมู่'));
+    await tester.tap(find.widgetWithText(FilledButton, 'ลบ'));
+    await tester.pumpAndSettle();
+    expect(admin.categoryList, hasLength(1));
+  });
+
+  testWidgets('administrator deletes an inappropriate review', (tester) async {
+    final admin = FakeAdminRepository();
+    await tester.pumpWidget(_app(UserRole.admin, [adminRepositoryProvider.overrideWithValue(admin)]));
+    await tester.pumpAndSettle();
+    await openTab(tester, 'รีวิว');
+    expect(find.textContaining('spam link'), findsOneWidget);
+    await tapVisible(tester, find.byTooltip('ลบรีวิว'));
+    await tester.tap(find.widgetWithText(FilledButton, 'ลบ'));
+    await tester.pumpAndSettle();
+    expect(admin.reviewList, isEmpty);
+    expect(find.text('ไม่พบรีวิว'), findsOneWidget);
+  });
+
+  testWidgets('administrator refunds a payment with a reason', (tester) async {
+    final admin = FakeAdminRepository();
+    await tester.pumpWidget(_app(UserRole.admin, [adminRepositoryProvider.overrideWithValue(admin)]));
+    await tester.pumpAndSettle();
+    await openTab(tester, 'การชำระเงิน');
+    expect(find.textContaining('ORD-1'), findsOneWidget);
+    await tapVisible(tester, find.text('คืนเงิน'));
+    // A reason is required.
+    await tester.tap(find.text('ยืนยันคืนเงิน'));
+    await tester.pumpAndSettle();
+    expect(find.text('กรุณาระบุเหตุผลอย่างน้อย 3 ตัวอักษร'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).at(1), 'ลูกค้าขอยกเลิก');
+    await tester.tap(find.text('ยืนยันคืนเงิน'));
+    await tester.pumpAndSettle();
+    expect(admin.lastRefund, 'pay1:all:ลูกค้าขอยกเลิก');
+    expect(find.text('คืนเงิน'), findsNothing);
+  });
+
+  testWidgets('employer edits a job opening', (tester) async {
+    final jobs = FakeRecruitmentRepository();
+    await jobs.createJob(title: 'QA Engineer', location: 'Remote');
+    await tester.pumpWidget(_app(UserRole.employer, [recruitmentRepositoryProvider.overrideWithValue(jobs)]));
+    await tester.pumpAndSettle();
+    await tapVisible(tester, find.byTooltip('แก้ไขตำแหน่ง'));
+    await tester.enterText(find.byType(TextField).at(0), 'Senior QA Engineer');
+    await tester.tap(find.text('บันทึก'));
+    await tester.pumpAndSettle();
+    expect(find.text('Senior QA Engineer'), findsOneWidget);
+  });
+
+  testWidgets('corporate admin renames a learning path', (tester) async {
+    final org = FakeOrgRepository();
+    await org.createPath('org1', title: 'Onboarding', description: 'Week 1');
+    await tester.pumpWidget(_app(UserRole.corporateAdmin, [
+      orgRepositoryProvider.overrideWithValue(org),
+      publishedCoursesProvider.overrideWith((ref) async => const []),
+    ]));
+    await tester.pumpAndSettle();
+    await openTab(tester, 'แผนการเรียน');
+    await tapVisible(tester, find.byTooltip('แก้ไขแผน'));
+    await tester.enterText(find.byType(TextField).at(0), 'Onboarding 2027');
+    await tester.tap(find.text('บันทึก'));
+    await tester.pumpAndSettle();
+    expect(find.text('Onboarding 2027'), findsOneWidget);
   });
 }

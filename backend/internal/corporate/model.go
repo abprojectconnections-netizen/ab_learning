@@ -74,6 +74,15 @@ type CreatePathInput struct {
 	Status string `json:"status"`
 }
 
+// UpdatePathInput edits a path's details; CourseIDs, when present, replaces
+// the path's course list.
+type UpdatePathInput struct {
+	Name      string   `json:"name"`
+	Goal      string   `json:"goal"`
+	Deadline  *string  `json:"deadline"`
+	CourseIDs *[]int64 `json:"course_ids"`
+}
+
 // Membership is the caller's own organization membership.
 type Membership struct {
 	OrganizationID int64  `json:"organization_id"`

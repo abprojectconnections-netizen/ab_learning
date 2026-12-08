@@ -35,6 +35,10 @@ func Register(mux *http.ServeMux, guard middleware.Guard, svc *Service) {
 	mux.Handle("GET /api/v1/admin/sales/today", adm(h.salesToday))
 	mux.Handle("GET /api/v1/admin/payouts", adm(h.listPayouts))
 	mux.Handle("POST /api/v1/admin/payouts/{id}/paid", adm(h.markPayoutPaid))
+	mux.Handle("GET /api/v1/admin/categories", adm(h.listCategories))
+	mux.Handle("POST /api/v1/admin/categories", adm(h.createCategory))
+	mux.Handle("PUT /api/v1/admin/categories/{id}", adm(h.updateCategory))
+	mux.Handle("DELETE /api/v1/admin/categories/{id}", adm(h.deleteCategory))
 }
 
 func actorRole(r *http.Request) string {
@@ -53,6 +57,8 @@ func fail(w http.ResponseWriter, err error) {
 		httpx.Error(w, http.StatusUnprocessableEntity, err.Error())
 	case errors.Is(err, ErrNotFound):
 		httpx.Error(w, http.StatusNotFound, "not found")
+	case errors.Is(err, ErrInUse):
+		httpx.Error(w, http.StatusConflict, err.Error())
 	case errors.Is(err, ErrState):
 		httpx.Error(w, http.StatusConflict, err.Error())
 	case errors.Is(err, ErrSelf), errors.Is(err, ErrNotAllowed):

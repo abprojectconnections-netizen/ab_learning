@@ -99,6 +99,26 @@ func (s *Service) UpdateApplication(ctx context.Context, userID, applicationID i
 	return nil
 }
 
+// UpdateJob replaces a job's title, location and description (own jobs only).
+func (s *Service) UpdateJob(ctx context.Context, userID, jobID int64, in CreateJobInput) error {
+	in.Title = strings.TrimSpace(in.Title)
+	in.Description = strings.TrimSpace(in.Description)
+	in.Location = strings.TrimSpace(in.Location)
+	if len([]rune(in.Title)) < 3 || len([]rune(in.Title)) > 200 {
+		return platform.ErrValidation("title must be 3-200 characters")
+	}
+	if len(in.Description) > 20000 || len(in.Location) > 150 {
+		return platform.ErrValidation("job details are too long")
+	}
+	if err := s.repo.UpdateJob(ctx, userID, jobID, in); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return platform.ErrNotFound("job not found")
+		}
+		return platform.ErrInternal
+	}
+	return nil
+}
+
 func (s *Service) SetJobStatus(ctx context.Context, userID, jobID int64, status string) error {
 	if status != "open" && status != "closed" {
 		return platform.ErrValidation("status must be open or closed")

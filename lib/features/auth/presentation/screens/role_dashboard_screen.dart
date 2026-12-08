@@ -219,12 +219,15 @@ class _RoleDashboardScreenState extends ConsumerState<RoleDashboardScreen> {
             _asyncList<LearningPath>(ref.watch(learningPathsProvider), (p) {
           return _tile(p.title, p.description, _pathLabel(p.status), Icons.route_outlined,
               trailing: canManage
-                  ? Switch(
-                      value: p.status == 'active',
-                      onChanged: (v) => _run(
-                          () => ref.read(orgRepositoryProvider).setPathStatus(p.id, v ? 'active' : 'draft'),
-                          refresh: [learningPathsProvider],
-                          success: 'อัปเดตสถานะแผนแล้ว'))
+                  ? Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+                      IconButton(tooltip: 'แก้ไขแผน', icon: const Icon(Icons.edit_outlined), onPressed: () => _editPath(p)),
+                      Switch(
+                          value: p.status == 'active',
+                          onChanged: (v) => _run(
+                              () => ref.read(orgRepositoryProvider).setPathStatus(p.id, v ? 'active' : 'draft'),
+                              refresh: [learningPathsProvider],
+                              success: 'อัปเดตสถานะแผนแล้ว')),
+                    ])
                   : null);
         }));
       default:
@@ -252,10 +255,13 @@ class _RoleDashboardScreenState extends ConsumerState<RoleDashboardScreen> {
       return _panel('ตำแหน่งงาน', 'จัดการประกาศงานของคุณ',
           _asyncList<JobPosting>(ref.watch(myJobsProvider), (j) {
         return _tile(j.title, j.location, j.isOpen ? 'เปิดรับสมัคร' : 'ปิดรับสมัคร', Icons.work_outline,
-            trailing: Switch(
-                value: j.isOpen,
-                onChanged: (v) => _run(() => ref.read(recruitmentRepositoryProvider).setJobStatus(j.id, v ? 'open' : 'closed'),
-                    refresh: [myJobsProvider], success: v ? 'เปิดรับสมัครแล้ว' : 'ปิดรับสมัครแล้ว')));
+            trailing: Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+              IconButton(tooltip: 'แก้ไขตำแหน่ง', icon: const Icon(Icons.edit_outlined), onPressed: () => _editJob(j)),
+              Switch(
+                  value: j.isOpen,
+                  onChanged: (v) => _run(() => ref.read(recruitmentRepositoryProvider).setJobStatus(j.id, v ? 'open' : 'closed'),
+                      refresh: [myJobsProvider], success: v ? 'เปิดรับสมัครแล้ว' : 'ปิดรับสมัครแล้ว')),
+            ]));
       }));
     }
     final jobs = {for (final j in ref.watch(myJobsProvider).valueOrNull ?? const <JobPosting>[]) j.id: j.title};
@@ -320,6 +326,12 @@ class _RoleDashboardScreenState extends ConsumerState<RoleDashboardScreen> {
                     icon: const Icon(Icons.edit_outlined, color: AppColors.warning)),
               ]));
         }));
+      case 3:
+        return _catalogPanel('การชำระเงิน', 'ตรวจสอบการชำระเงินและคืนเงินให้ผู้เรียน', _paymentsList);
+      case 4:
+        return _catalogPanel('รีวิว', 'ลบรีวิวที่ไม่เหมาะสม (คะแนนคอร์สคำนวณใหม่อัตโนมัติ)', _reviewsList);
+      case 5:
+        return _catalogPanel('หมวดหมู่คอร์ส', 'เพิ่ม แก้ไข และลบหมวดหมู่ที่ยังไม่มีคอร์สใช้งาน', _categoriesList);
       default:
         return _panel('ธุรกรรม', 'ยอดขายของวันนี้และการจ่ายเงินผู้สอน', Column(children: [
           ref.watch(salesTodayProvider).when(
@@ -499,6 +511,254 @@ class _RoleDashboardScreenState extends ConsumerState<RoleDashboardScreen> {
     }
   }
 
+  // ---- admin: payments, reviews, categories (Go API) ---------------------
+
+  Widget _catalogPanel(String title, String subtitle, Widget Function() body) {
+    if (!ref.watch(adminRepositoryProvider).supportsCatalog) {
+      return _panel(title, subtitle,
+          const Padding(padding: EdgeInsets.all(20), child: Text('ใช้งานได้เมื่อเชื่อมต่อ Go API (โหมด local / API_BASE_URL)')));
+    }
+    return _panel(title, subtitle, body());
+  }
+
+  static String _baht(double v) => '฿${v.toStringAsFixed(v.truncateToDouble() == v ? 0 : 2)}';
+
+  Widget _paymentsList() => _asyncList<AdminPayment>(ref.watch(adminPaymentsProvider), (p) {
+        final when = p.paidAt == null ? '' : ' · ${p.paidAt!.day}/${p.paidAt!.month}/${p.paidAt!.year}';
+        final refunded = p.refundedAmount > 0 ? ' · คืนแล้ว ${_baht(p.refundedAmount)}' : '';
+        return _tile('${p.orderCode} · ${_baht(p.amount)}', '${p.userEmail} · ${p.method}$when$refunded', _paymentLabel(p.status),
+            Icons.receipt_long_outlined,
+            trailing: p.canRefund
+                ? TextButton.icon(onPressed: () => _refund(p), icon: const Icon(Icons.undo), label: const Text('คืนเงิน'))
+                : null);
+      }, empty: 'ยังไม่มีการชำระเงิน');
+
+  Future<void> _refund(AdminPayment p) async {
+    final amount = TextEditingController(text: p.refundable.toStringAsFixed(2));
+    final reason = TextEditingController();
+    String? error;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: Text('คืนเงิน ${p.orderCode}'),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('${p.userEmail} · คืนได้สูงสุด ${_baht(p.refundable)}'),
+            const SizedBox(height: 4),
+            const Text('ระบบจะคืนเงินผ่านผู้ให้บริการชำระเงิน (โหมดทดสอบในเครื่อง local) และย้อนกลับไม่ได้',
+                style: TextStyle(color: AppColors.gray600)),
+            const SizedBox(height: 12),
+            TextField(
+                controller: amount,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(labelText: 'จำนวนเงินที่คืน (บาท)')),
+            TextField(controller: reason, maxLength: 300, decoration: const InputDecoration(labelText: 'เหตุผล (บันทึกใน audit log)')),
+            if (error != null) Text(error!, style: const TextStyle(color: AppColors.danger)),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('ยกเลิก')),
+            FilledButton(
+              onPressed: () {
+                final v = double.tryParse(amount.text.trim());
+                if (v == null || v <= 0 || v > p.refundable + 0.001) {
+                  return setLocal(() => error = 'จำนวนเงินต้องมากกว่า 0 และไม่เกิน ${_baht(p.refundable)}');
+                }
+                if (reason.text.trim().length < 3) return setLocal(() => error = 'กรุณาระบุเหตุผลอย่างน้อย 3 ตัวอักษร');
+                Navigator.pop(ctx, true);
+              },
+              child: const Text('ยืนยันคืนเงิน'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final value = double.tryParse(amount.text.trim());
+    final why = reason.text.trim();
+    amount.dispose();
+    reason.dispose();
+    if (ok != true || value == null) return;
+    final full = (value - p.refundable).abs() < 0.001;
+    await _run(() => ref.read(adminRepositoryProvider).refundPayment(p.id, amount: full ? null : value, reason: why),
+        refresh: [adminPaymentsProvider, salesTodayProvider, auditLogProvider], success: 'คืนเงินแล้ว');
+  }
+
+  Widget _reviewsList() {
+    final filter = ref.watch(adminReviewFilterProvider);
+    return Column(children: [
+      Row(children: [
+        Expanded(
+          child: TextField(
+            decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'ค้นหาข้อความ ชื่อคอร์ส หรืออีเมล'),
+            onSubmitted: (v) => ref.read(adminReviewFilterProvider.notifier).state = (query: v.trim(), maxRating: filter.maxRating),
+          ),
+        ),
+        const SizedBox(width: 12),
+        DropdownButton<int>(
+          value: filter.maxRating,
+          items: const [
+            DropdownMenuItem(value: 0, child: Text('ทุกคะแนน')),
+            DropdownMenuItem(value: 1, child: Text('1 ดาว')),
+            DropdownMenuItem(value: 2, child: Text('≤ 2 ดาว')),
+            DropdownMenuItem(value: 3, child: Text('≤ 3 ดาว')),
+          ],
+          onChanged: (v) => ref.read(adminReviewFilterProvider.notifier).state = (query: filter.query, maxRating: v ?? 0),
+        ),
+      ]),
+      const SizedBox(height: 8),
+      _asyncList<AdminReview>(ref.watch(adminReviewsProvider), (r) {
+        final who = r.reviewerName.isEmpty ? r.reviewerEmail : '${r.reviewerName} (${r.reviewerEmail})';
+        return _tile('${'★' * r.rating}${'☆' * (5 - r.rating)} ${r.courseTitle}',
+            '$who · ${r.comment.isEmpty ? '(ไม่มีข้อความ)' : r.comment}', 'รีวิว', Icons.rate_review_outlined,
+            trailing: IconButton(
+                tooltip: 'ลบรีวิว',
+                icon: const Icon(Icons.delete_outline, color: AppColors.danger),
+                onPressed: () async {
+                  if (!await _confirmDelete('ลบรีวิวของ $who ในคอร์ส "${r.courseTitle}"?')) return;
+                  await _run(() => ref.read(adminRepositoryProvider).deleteReview(r.id),
+                      refresh: [adminReviewsProvider, auditLogProvider], success: 'ลบรีวิวแล้ว');
+                }));
+      }, empty: 'ไม่พบรีวิว'),
+    ]);
+  }
+
+  Widget _categoriesList() => _asyncList<AdminCategory>(ref.watch(adminCategoriesProvider), (c) {
+        return _tile('${c.nameTh} · ${c.nameEn}', '${c.slug} · ${c.courseCount} คอร์ส', c.courseCount == 0 ? 'ว่าง' : 'ใช้งานอยู่',
+            Icons.category_outlined,
+            trailing: Wrap(children: [
+              IconButton(tooltip: 'แก้ไขหมวดหมู่', icon: const Icon(Icons.edit_outlined), onPressed: () => _editCategory(c)),
+              IconButton(
+                  tooltip: c.courseCount == 0 ? 'ลบหมวดหมู่' : 'ลบไม่ได้: มีคอร์สใช้งานอยู่',
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: c.courseCount > 0
+                      ? null
+                      : () async {
+                          if (!await _confirmDelete('ลบหมวดหมู่ "${c.nameTh}"?')) return;
+                          await _run(() => ref.read(adminRepositoryProvider).deleteCategory(c.id),
+                              refresh: [adminCategoriesProvider, categoriesProvider], success: 'ลบหมวดหมู่แล้ว');
+                        }),
+            ]));
+      }, empty: 'ยังไม่มีหมวดหมู่');
+
+  Future<void> _editCategory(AdminCategory? c) async {
+    final th = TextEditingController(text: c?.nameTh ?? '');
+    final en = TextEditingController(text: c?.nameEn ?? '');
+    final slug = TextEditingController(text: c?.slug ?? '');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(c == null ? 'เพิ่มหมวดหมู่' : 'แก้ไขหมวดหมู่'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: th, autofocus: true, maxLength: 100, decoration: const InputDecoration(labelText: 'ชื่อภาษาไทย')),
+          TextField(controller: en, maxLength: 100, decoration: const InputDecoration(labelText: 'ชื่อภาษาอังกฤษ')),
+          TextField(
+              controller: slug,
+              maxLength: 120,
+              decoration: const InputDecoration(labelText: 'Slug (เว้นว่างเพื่อสร้างจากชื่ออังกฤษ)', hintText: 'เช่น data-science')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('ยกเลิก')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('บันทึก')),
+        ],
+      ),
+    );
+    final values = (th.text.trim(), en.text.trim(), slug.text.trim());
+    th.dispose();
+    en.dispose();
+    slug.dispose();
+    if (ok != true) return;
+    if (values.$1.isEmpty || values.$2.isEmpty) return _toast('กรุณากรอกชื่อทั้งภาษาไทยและภาษาอังกฤษ');
+    await _run(() => ref.read(adminRepositoryProvider).saveCategory(id: c?.id, nameTh: values.$1, nameEn: values.$2, slug: values.$3),
+        refresh: [adminCategoriesProvider, categoriesProvider], success: c == null ? 'เพิ่มหมวดหมู่แล้ว' : 'บันทึกหมวดหมู่แล้ว');
+  }
+
+  Future<bool> _confirmDelete(String message) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('ยืนยันการลบ'),
+        content: Text('$message\nการลบนี้ย้อนกลับไม่ได้'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('ยกเลิก')),
+          FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('ลบ')),
+        ],
+      ),
+    );
+    return ok == true;
+  }
+
+  // ---- employer / corporate: edit -----------------------------------------
+
+  Future<void> _editJob(JobPosting j) async {
+    final title = TextEditingController(text: j.title);
+    final location = TextEditingController(text: j.location);
+    final description = TextEditingController(text: j.description);
+    final restApi = ref.read(useRestBackendProvider);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('แก้ไขตำแหน่งงาน'),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(controller: title, autofocus: true, maxLength: 200, decoration: const InputDecoration(labelText: 'ชื่อตำแหน่ง')),
+            TextField(controller: location, maxLength: 150, decoration: const InputDecoration(labelText: 'สถานที่ / รูปแบบงาน')),
+            if (restApi)
+              TextField(controller: description, maxLines: 5, decoration: const InputDecoration(labelText: 'รายละเอียดงาน')),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('ยกเลิก')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('บันทึก')),
+        ],
+      ),
+    );
+    final values = (title.text.trim(), location.text.trim(), description.text.trim());
+    title.dispose();
+    location.dispose();
+    description.dispose();
+    if (ok != true) return;
+    if (values.$1.length < 3) return _toast('ชื่อตำแหน่งต้องมีอย่างน้อย 3 ตัวอักษร');
+    await _run(
+        () => ref.read(recruitmentRepositoryProvider).updateJob(j.id, title: values.$1, location: values.$2, description: values.$3),
+        refresh: [myJobsProvider],
+        success: 'บันทึกตำแหน่งงานแล้ว');
+  }
+
+  Future<void> _editPath(LearningPath p) async {
+    final title = TextEditingController(text: p.title);
+    final description = TextEditingController(text: p.description);
+    final courses = {...p.courseIds};
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('แก้ไขแผนการเรียน'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: title, autofocus: true, maxLength: 200, decoration: const InputDecoration(labelText: 'ชื่อแผน')),
+          TextField(controller: description, maxLength: 300, decoration: const InputDecoration(labelText: 'รายละเอียดแผน')),
+          const SizedBox(height: 8),
+          const Align(alignment: Alignment.centerLeft, child: Text('คอร์สในแผน (เลือกได้สูงสุด 20)')),
+          SizedBox(height: 200, width: 320, child: _CoursePicker(selected: courses)),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('ยกเลิก')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('บันทึก')),
+        ],
+      ),
+    );
+    final values = (title.text.trim(), description.text.trim());
+    title.dispose();
+    description.dispose();
+    if (ok != true) return;
+    if (values.$1.isEmpty) return _toast('กรุณากรอกชื่อแผน');
+    if (p.status == 'active' && courses.isEmpty) return _toast('แผนที่ใช้งานอยู่ต้องมีอย่างน้อย 1 คอร์ส');
+    await _run(
+        () => ref.read(orgRepositoryProvider).updatePath(p.id, title: values.$1, description: values.$2, courseIds: courses.toList()),
+        refresh: [learningPathsProvider, myLearningPathsProvider],
+        success: 'บันทึกแผนการเรียนแล้ว');
+  }
+
   Future<void> _run(Future<void> Function() action,
       {required List<ProviderOrFamily> refresh, required String success}) async {
     try {
@@ -507,6 +767,14 @@ class _RoleDashboardScreenState extends ConsumerState<RoleDashboardScreen> {
         ref.invalidate(p);
       }
       _toast(success);
+    } on ApiException catch (e) {
+      _toast(switch (e.statusCode) {
+        409 => 'ทำรายการนี้ไม่ได้: ${e.message}',
+        422 || 400 => 'ข้อมูลไม่ถูกต้อง: ${e.message}',
+        403 => 'ไม่มีสิทธิ์ทำรายการนี้',
+        404 => 'ไม่พบข้อมูล อาจถูกลบหรือเปลี่ยนไปแล้ว',
+        _ => 'ดำเนินการไม่สำเร็จ (HTTP ${e.statusCode})',
+      });
     } catch (_) {
       _toast('ดำเนินการไม่สำเร็จ กรุณาลองใหม่');
     }
@@ -518,6 +786,10 @@ class _RoleDashboardScreenState extends ConsumerState<RoleDashboardScreen> {
   }
 
   Widget? _actionFor() {
+    if (widget.role == UserRole.admin && _selectedTab == 5 && ref.watch(adminRepositoryProvider).supportsCatalog) {
+      return FloatingActionButton.extended(
+          onPressed: () => _editCategory(null), icon: const Icon(Icons.add), label: const Text('เพิ่มหมวดหมู่'));
+    }
     final isEmployer = widget.role == UserRole.employer;
     final isCorpAdmin = widget.role == UserRole.corporateAdmin;
     if (!isEmployer && !isCorpAdmin) return null;
@@ -604,6 +876,14 @@ String _pathLabel(String status) => switch (status) {
       _ => 'ฉบับร่าง',
     };
 
+String _paymentLabel(String status) => switch (status) {
+      'success' => 'ชำระแล้ว',
+      'pending' => 'รอชำระ',
+      'failed' => 'ไม่สำเร็จ',
+      'refunded' => 'คืนเงินแล้ว',
+      _ => status,
+    };
+
 String _appLabel(String status) => switch (status) {
       'screened' => 'คัดกรองแล้ว',
       'interview' => 'สัมภาษณ์',
@@ -643,7 +923,7 @@ _RoleSpec? _spec(UserRole role) => switch (role) {
           'ดูแลคุณภาพแพลตฟอร์ม',
           'จัดการบัญชี ตรวจสอบคอร์ส และติดตามกิจกรรมระบบ',
           'Administration',
-          ['บัญชีผู้ใช้', 'ตรวจสอบคอร์ส', 'ธุรกรรม']),
+          ['บัญชีผู้ใช้', 'ตรวจสอบคอร์ส', 'ธุรกรรม', 'การชำระเงิน', 'รีวิว', 'หมวดหมู่']),
       UserRole.superAdmin => const _RoleSpec(
           'Super Admin Dashboard',
           'กำกับนโยบายและสิทธิ์ระบบ',

@@ -101,4 +101,13 @@ void main() {
     expect(mine.single.courseIds, ['9']);
     expect(mine.single.orgId, '4');
   });
+
+  test('updatePath sends name, goal and the course list when given', () async {
+    final (repo, log) = harness((r) async => json({'name': 'x'}));
+    await repo.updatePath('4', title: ' Onboarding v2 ', description: 'Ship', courseIds: ['5', '6']);
+    await repo.updatePath('4', title: 'Only text', description: '');
+    expect(log.map((r) => '${r.method} ${r.url.path}').toSet(), {'PUT /api/v1/corporate/learning-paths/4'});
+    expect(jsonDecode(log[0].body), {'name': 'Onboarding v2', 'goal': 'Ship', 'course_ids': [5, 6]});
+    expect(jsonDecode(log[1].body), {'name': 'Only text', 'goal': ''});
+  });
 }

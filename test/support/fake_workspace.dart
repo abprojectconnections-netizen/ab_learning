@@ -52,6 +52,15 @@ class FakeOrgRepository implements OrgRepository {
   Future<void> setPathStatus(String pathId, String status) async {}
 
   @override
+  Future<void> updatePath(String pathId,
+      {required String title, required String description, List<String>? courseIds}) async {
+    final i = _paths.indexWhere((p) => p.id == pathId);
+    final p = _paths[i];
+    _paths[i] = LearningPath(
+        id: p.id, orgId: p.orgId, title: title, description: description, status: p.status, courseIds: courseIds ?? p.courseIds);
+  }
+
+  @override
   Future<List<TeamMemberProgress>> teamProgress() async => _members
       .map((m) => TeamMemberProgress(uid: m.uid, displayName: m.displayName, email: m.email, memberStatus: m.status, enrolledCourses: 0, completedCourses: 0))
       .toList();
@@ -70,6 +79,13 @@ class FakeRecruitmentRepository implements RecruitmentRepository {
 
   @override
   Future<void> setJobStatus(String jobId, String status) async {}
+
+  @override
+  Future<void> updateJob(String jobId,
+      {required String title, required String location, String description = ''}) async {
+    final i = _jobs.indexWhere((j) => j.id == jobId);
+    _jobs[i] = JobPosting(id: jobId, title: title, location: location, status: _jobs[i].status, description: description);
+  }
 
   @override
   Future<List<JobApplication>> applications() async => const [];
@@ -136,4 +152,58 @@ class FakeAdminRepository implements AdminRepository {
 
   @override
   Future<List<AuditEntry>> auditLog({int limit = 50}) async => const [];
+
+  @override
+  bool get supportsCatalog => true;
+
+  final List<AdminPayment> paymentList = [
+    const AdminPayment(id: 'pay1', orderCode: 'ORD-1', userEmail: 'ann@example.test', amount: 990, refundedAmount: 0,
+        method: 'card', status: 'success', orderStatus: 'paid'),
+  ];
+  String? lastRefund;
+
+  @override
+  Future<List<AdminPayment>> payments({String status = ''}) async => List.of(paymentList);
+
+  @override
+  Future<void> refundPayment(String paymentId, {double? amount, required String reason}) async {
+    lastRefund = '$paymentId:${amount ?? 'all'}:$reason';
+    final i = paymentList.indexWhere((p) => p.id == paymentId);
+    final p = paymentList[i];
+    paymentList[i] = AdminPayment(id: p.id, orderCode: p.orderCode, userEmail: p.userEmail, amount: p.amount,
+        refundedAmount: p.amount, method: p.method, status: 'refunded', orderStatus: 'refunded');
+  }
+
+  final List<AdminReview> reviewList = [
+    const AdminReview(id: 'r1', courseId: 'c1', courseTitle: 'Flutter พื้นฐาน', reviewerName: 'Ann', reviewerEmail: 'ann@example.test',
+        rating: 1, comment: 'spam link'),
+  ];
+
+  @override
+  Future<List<AdminReview>> reviews({String query = '', int maxRating = 0}) async => List.of(reviewList);
+
+  @override
+  Future<void> deleteReview(String reviewId) async => reviewList.removeWhere((r) => r.id == reviewId);
+
+  final List<AdminCategory> categoryList = [
+    const AdminCategory(id: '1', nameTh: 'โปรแกรมมิ่ง', nameEn: 'Programming', slug: 'programming', courseCount: 3),
+  ];
+
+  @override
+  Future<List<AdminCategory>> categories() async => List.of(categoryList);
+
+  @override
+  Future<void> saveCategory({String? id, required String nameTh, required String nameEn, String slug = ''}) async {
+    final c = AdminCategory(id: id ?? '${categoryList.length + 1}', nameTh: nameTh, nameEn: nameEn,
+        slug: slug.isEmpty ? nameEn.toLowerCase() : slug, courseCount: 0);
+    final i = categoryList.indexWhere((x) => x.id == id);
+    if (i >= 0) {
+      categoryList[i] = c;
+    } else {
+      categoryList.add(c);
+    }
+  }
+
+  @override
+  Future<void> deleteCategory(String id) async => categoryList.removeWhere((c) => c.id == id);
 }

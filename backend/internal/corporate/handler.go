@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"strings"
 
 	"github.com/ablearning/api/internal/httpx"
 	"github.com/ablearning/api/internal/middleware"
@@ -142,12 +143,28 @@ func (h *Handler) setPathStatus(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "invalid id")
 		return
 	}
+	// {"status"} drafts/activates/archives; {"name", "goal", "deadline",
+	// "course_ids"} edits the path; both may be sent together.
 	var body struct {
-		Status string `json:"status"`
+		Status string  `json:"status"`
+		Name   *string `json:"name"`
+		UpdatePathInput
 	}
 	if err := httpx.Decode(w, r, &body); err != nil {
 		httpx.Error(w, http.StatusBadRequest, err.Error())
 		return
+	}
+	if body.Name != nil {
+		in := body.UpdatePathInput
+		in.Name = *body.Name
+		if err := h.svc.UpdatePath(r.Context(), uid(r), id, in); err != nil {
+			fail(w, err)
+			return
+		}
+		if body.Status == "" {
+			httpx.JSON(w, http.StatusOK, map[string]string{"name": strings.TrimSpace(in.Name)})
+			return
+		}
 	}
 	if err := h.svc.SetPathStatus(r.Context(), uid(r), id, body.Status); err != nil {
 		fail(w, err)
