@@ -74,6 +74,10 @@ class ApiClient {
     );
   }
 
+  Future<http.Response> delete(String path, {bool authenticated = true}) {
+    return _request('DELETE', path, authenticated: authenticated);
+  }
+
   /// Uploads one file as multipart/form-data in the field "file". The server
   /// checks the real type of the content, so no content type is sent.
   ///

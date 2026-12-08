@@ -211,6 +211,24 @@ class MockCourseRepository implements CourseRepository {
   Future<void> publishCourse(String courseId) async {
     await Future.delayed(const Duration(milliseconds: 300));
   }
+
+  @override
+  Future<CourseModel?> getCourseForEditing(String courseId) => getCourseById(courseId);
+  @override
+  Future<void> updateCourse(String courseId,
+      {required String title, required String description, required double price, required String categoryId}) async {}
+  @override
+  Future<void> renameSection(String courseId, String sectionId, String title) async {}
+  @override
+  Future<void> renameLecture(String courseId, String lectureId, String title) async {}
+  @override
+  bool get supportsDelete => true;
+  @override
+  Future<void> deleteCourse(String courseId) async {}
+  @override
+  Future<void> deleteSection(String courseId, String sectionId) async {}
+  @override
+  Future<void> deleteLecture(String courseId, String lectureId) async {}
 }
 
 class MockOrderRepository implements OrderRepository {

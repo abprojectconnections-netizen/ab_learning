@@ -135,6 +135,49 @@ class FirebaseCourseRepository implements CourseRepository {
   }
 
   @override
+  Future<CourseModel?> getCourseForEditing(String courseId) => getCourseById(courseId);
+
+  @override
+  Future<void> updateCourse(String courseId,
+      {required String title,
+      required String description,
+      required double price,
+      required String categoryId}) {
+    return _courses.doc(courseId).update({
+      'title': title.trim(),
+      'description': description.trim(),
+      'price': price,
+      'categoryId': categoryId,
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  @override
+  Future<void> renameSection(String courseId, String sectionId, String title) =>
+      _courses.doc(courseId).collection('sections').doc(sectionId).update({'title': title.trim()});
+
+  @override
+  Future<void> renameLecture(String courseId, String lectureId, String title) =>
+      _courses.doc(courseId).collection('lessons').doc(lectureId).update({'title': title.trim()});
+
+  // Firestore rules forbid deletes (no cascading delete for subcollections);
+  // the curriculum page hides the delete actions on this backend.
+  @override
+  bool get supportsDelete => false;
+
+  @override
+  Future<void> deleteCourse(String courseId) =>
+      throw UnsupportedError('Deleting needs the Go API backend.');
+
+  @override
+  Future<void> deleteSection(String courseId, String sectionId) =>
+      throw UnsupportedError('Deleting needs the Go API backend.');
+
+  @override
+  Future<void> deleteLecture(String courseId, String lectureId) =>
+      throw UnsupportedError('Deleting needs the Go API backend.');
+
+  @override
   Future<void> addSection(String courseId, String title) async {
     final courseRef = _courses.doc(courseId);
     final sectionRef = courseRef.collection('sections').doc();

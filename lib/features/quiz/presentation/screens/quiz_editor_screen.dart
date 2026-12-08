@@ -138,7 +138,7 @@ class _QuizEditorScreenState extends ConsumerState<QuizEditorScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final course = ref.watch(courseByIdProvider(widget.courseId)).valueOrNull;
+    final course = ref.watch(editableCourseProvider(widget.courseId)).valueOrNull;
     final lectures = course?.sections.expand((s) => s.lectures).toList() ?? const [];
     return Scaffold(
       appBar: AppBar(title: const Text('แบบทดสอบท้ายบท')),

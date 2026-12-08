@@ -119,6 +119,114 @@ class RestCourseRepository implements CourseRepository {
     await _api.post('/api/v1/instructor/courses/${_id(courseId)}/submit');
   }
 
+  @override
+  Future<CourseModel?> getCourseForEditing(String courseId) async {
+    final id = int.tryParse(courseId);
+    if (id == null) return null;
+    try {
+      final c = _map((await _api.get('/api/v1/instructor/courses/$id')).body);
+      return _publicCourse(c,
+          sections: _sections(
+              ((c['sections'] as List?) ?? const []).whereType<Map<String, dynamic>>().toList()));
+    } on ApiException catch (e) {
+      if (e.statusCode == 404) return null;
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> updateCourse(String courseId,
+      {required String title,
+      required String description,
+      required double price,
+      required String categoryId}) async {
+    final id = _id(courseId);
+    // PUT replaces the whole course row: keep the fields this form doesn't edit.
+    final current = _map((await _api.get('/api/v1/instructor/courses/$id')).body);
+    await _api.put('/api/v1/instructor/courses/$id', body: {
+      'title': title.trim(),
+      'description': description.trim(),
+      'price': price,
+      'category_id': await _categoryId(categoryId),
+      'level': current['level'],
+      'language': current['language'],
+      'thumbnail_url': current['thumbnail_url'] ?? '',
+      'discount_price': current['discount_price'],
+    });
+  }
+
+  @override
+  Future<void> renameSection(String courseId, String sectionId, String title) async {
+    final section = (await _ownedSection(courseId, sectionId)).$1;
+    await _api.put('/api/v1/course-sections/${section['id']}', body: {
+      'course_id': _id(courseId),
+      'title': title.trim(),
+      'sort_order': section['sort_order'] ?? 0,
+    });
+  }
+
+  @override
+  Future<void> renameLecture(String courseId, String lectureId, String title) async {
+    final lesson = await _ownedLesson(courseId, lectureId);
+    await _api.put('/api/v1/lessons/${lesson['id']}', body: {
+      'section_id': lesson['section_id'],
+      'title': title.trim(),
+      'type': lesson['type'],
+      'video_url': lesson['video_url'] ?? '',
+      'duration_seconds': lesson['duration_seconds'] ?? 0,
+      'is_preview': lesson['is_preview'] == true,
+      'sort_order': lesson['sort_order'] ?? 0,
+    });
+  }
+
+  @override
+  bool get supportsDelete => true;
+
+  @override
+  Future<void> deleteCourse(String courseId) async {
+    await _api.delete('/api/v1/instructor/courses/${_id(courseId)}');
+  }
+
+  @override
+  Future<void> deleteSection(String courseId, String sectionId) async {
+    await _api.delete('/api/v1/course-sections/${_id(sectionId)}');
+  }
+
+  @override
+  Future<void> deleteLecture(String courseId, String lectureId) async {
+    await _api.delete('/api/v1/lessons/${_id(lectureId)}');
+  }
+
+  Future<int> _categoryId(String slugOrId) async {
+    final categories =
+        _list((await _api.get('/api/v1/categories', authenticated: false)).body);
+    final match = categories.where(
+        (c) => '${c['slug']}' == slugOrId || '${c['id']}' == slugOrId);
+    if (match.isEmpty) {
+      throw ApiException(statusCode: 422, message: 'Unknown category');
+    }
+    return (match.first['id'] as num).toInt();
+  }
+
+  Future<(Map<String, dynamic>, Map<String, dynamic>)> _ownedSection(
+      String courseId, String sectionId) async {
+    final c = _map((await _api.get('/api/v1/instructor/courses/${_id(courseId)}')).body);
+    for (final s in ((c['sections'] as List?) ?? const []).whereType<Map<String, dynamic>>()) {
+      if ('${s['id']}' == sectionId) return (s, c);
+    }
+    throw ApiException(statusCode: 404, message: 'Section not found');
+  }
+
+  Future<Map<String, dynamic>> _ownedLesson(String courseId, String lectureId) async {
+    final c = _map((await _api.get('/api/v1/instructor/courses/${_id(courseId)}')).body);
+    for (final s in ((c['sections'] as List?) ?? const []).whereType<Map<String, dynamic>>()) {
+      for (final l in ((s['lessons'] as List?) ?? const []).whereType<Map<String, dynamic>>()) {
+        if ('${l['id']}' == lectureId) return {'section_id': s['id'], ...l};
+      }
+    }
+    throw ApiException(statusCode: 404, message: 'Lesson not found');
+  }
+
   // ---- mapping -----------------------------------------------------------
 
   static int _id(String value) {
