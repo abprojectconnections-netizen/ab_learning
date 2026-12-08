@@ -58,8 +58,25 @@ if ($SeedFirebaseAccounts) {
     throw 'Keep the service account key outside the repository (it must never be committed).'
   }
 }
-docker info *> $null
-if ($LASTEXITCODE -ne 0) { throw 'Docker is not running. Start Docker Desktop and try again.' }
+# Is the Docker engine up? (stderr must not become a terminating error
+# under ErrorActionPreference=Stop in Windows PowerShell 5.1.)
+function Test-DockerEngine {
+  $old = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try { docker info *> $null; return ($LASTEXITCODE -eq 0) } catch { return $false } finally { $ErrorActionPreference = $old }
+}
+if (-not (Test-DockerEngine)) {
+  $desktop = Join-Path $env:ProgramFiles 'Docker\Docker\Docker Desktop.exe'
+  if (-not (Test-Path $desktop)) { throw 'Docker is not running. Start Docker Desktop and try again.' }
+  Write-Host 'Docker Desktop is not running - starting it (this can take a minute)...'
+  Start-Process -FilePath $desktop | Out-Null
+  $deadline = (Get-Date).AddMinutes(3)
+  while (-not (Test-DockerEngine)) {
+    if ((Get-Date) -gt $deadline) { throw 'Docker Desktop did not become ready within 3 minutes. Open it, wait until it says "Engine running", then run this script again.' }
+    Start-Sleep -Seconds 5
+  }
+  Write-Host 'Docker is ready.'
+}
 
 # ---- backend/.env (git-ignored). Created once with random local secrets. ----
 $envFile = Join-Path $backend '.env'
