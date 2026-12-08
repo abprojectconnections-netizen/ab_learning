@@ -30,6 +30,13 @@ final courseByIdProvider =
   return ref.watch(courseRepositoryProvider).getCourseById(courseId);
 });
 
+/// The instructor's own course, drafts included (curriculum builder, quiz
+/// editor). The public [courseByIdProvider] hides unpublished courses.
+final editableCourseProvider =
+    FutureProvider.autoDispose.family<CourseModel?, String>((ref, courseId) {
+  return ref.watch(courseRepositoryProvider).getCourseForEditing(courseId);
+});
+
 final searchResultsProvider =
     FutureProvider.autoDispose.family<List<CourseModel>, String>((ref, query) {
   return ref.watch(courseRepositoryProvider).searchCourses(query);

@@ -200,4 +200,109 @@ void main() {
     expect(h.requests.single.headers['Authorization'], 'Bearer tok');
     expect(list.single.status, CourseStatus.pendingReview);
   });
+
+  group('instructor manages an own course', () {
+    Map<String, dynamic> owned() => {
+          ...apiCourse(status: 'draft', discount: 800),
+          'language': 'th',
+          'sections': [
+            {
+              'id': 11,
+              'course_id': 3,
+              'title': 'Intro',
+              'sort_order': 2,
+              'lessons': [
+                {
+                  'id': 21,
+                  'section_id': 11,
+                  'title': 'Hello',
+                  'type': 'video',
+                  'video_url': '/uploads/videos/a.mp4',
+                  'duration_seconds': 90,
+                  'is_preview': true,
+                  'sort_order': 4,
+                },
+              ],
+            },
+          ],
+        };
+    Future<http.Response> api(http.Request r) async {
+      if (r.method == 'GET' && r.url.path == '/api/v1/instructor/courses/3') return json(owned());
+      if (r.method == 'GET' && r.url.path == '/api/v1/categories') {
+        return json([
+          {'id': 1, 'slug': 'programming'},
+          {'id': 2, 'slug': 'design'},
+        ]);
+      }
+      return r.method == 'DELETE' ? http.Response('', 204) : json({'ok': true});
+    }
+
+    test('drafts load from the instructor endpoint, not the public one', () async {
+      final h = Harness(api);
+      final c = await h.repo.getCourseForEditing('3');
+      expect(h.requests.single.url.path, '/api/v1/instructor/courses/3');
+      expect(c!.status, CourseStatus.draft);
+      expect(c.sections.single.title, 'Intro');
+      expect(c.sections.single.lectures.single.videoRef, '/uploads/videos/a.mp4');
+
+      final missing = Harness((_) async => json({'error': 'not found'}, 404));
+      expect(await missing.repo.getCourseForEditing('3'), isNull);
+      expect(await missing.repo.getCourseForEditing('abc'), isNull);
+    });
+
+    test('updateCourse keeps the fields the form does not edit', () async {
+      final h = Harness(api);
+      await h.repo.updateCourse('3', title: ' New ', description: 'D', price: 500, categoryId: 'design');
+      final put = h.requests.singleWhere((r) => r.method == 'PUT');
+      expect(put.url.path, '/api/v1/instructor/courses/3');
+      expect(jsonDecode(put.body), {
+        'title': 'New',
+        'description': 'D',
+        'price': 500,
+        'category_id': 2,
+        'level': 'beginner',
+        'language': 'th',
+        'thumbnail_url': '/uploads/images/a.png',
+        'discount_price': 800,
+      });
+      await expectLater(
+          h.repo.updateCourse('3', title: 'x', description: '', price: 1, categoryId: 'nope'),
+          throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 422)));
+    });
+
+    test('renaming keeps order, type, video and preview', () async {
+      final h = Harness(api);
+      await h.repo.renameSection('3', '11', ' Basics ');
+      await h.repo.renameLecture('3', '21', 'Hi');
+      final puts = h.requests.where((r) => r.method == 'PUT').toList();
+      expect(puts[0].url.path, '/api/v1/course-sections/11');
+      expect(jsonDecode(puts[0].body), {'course_id': 3, 'title': 'Basics', 'sort_order': 2});
+      expect(puts[1].url.path, '/api/v1/lessons/21');
+      expect(jsonDecode(puts[1].body), {
+        'section_id': 11,
+        'title': 'Hi',
+        'type': 'video',
+        'video_url': '/uploads/videos/a.mp4',
+        'duration_seconds': 90,
+        'is_preview': true,
+        'sort_order': 4,
+      });
+      await expectLater(h.repo.renameLecture('3', '99', 'x'),
+          throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 404)));
+    });
+
+    test('deletes call the owner endpoints', () async {
+      final h = Harness(api);
+      expect(h.repo.supportsDelete, isTrue);
+      await h.repo.deleteLecture('3', '21');
+      await h.repo.deleteSection('3', '11');
+      await h.repo.deleteCourse('3');
+      expect(h.requests.map((r) => '${r.method} ${r.url.path}'), [
+        'DELETE /api/v1/lessons/21',
+        'DELETE /api/v1/course-sections/11',
+        'DELETE /api/v1/instructor/courses/3',
+      ]);
+      expect(h.requests.first.headers['Authorization'], 'Bearer tok');
+    });
+  });
 }
