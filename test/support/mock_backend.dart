@@ -235,6 +235,10 @@ class MockOrderRepository implements OrderRepository {
   }
 
   @override
+  Future<void> simulateSandboxPayment(String orderId, {required bool succeed}) =>
+      throw UnsupportedError('Sandbox payments need the Go API backend.');
+
+  @override
   Future<void> confirmMockPayment(String orderId) async {
     await Future.delayed(const Duration(milliseconds: 500));
     final existing = _orders[orderId];
