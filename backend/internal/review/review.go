@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -166,6 +167,58 @@ func (r *Repository) Moderate(reviewID, adminID int64) error {
 	return tx.Commit()
 }
 
+// AdminReview is a review as moderators see it.
+type AdminReview struct {
+	ID            int64     `json:"id"`
+	CourseID      int64     `json:"course_id"`
+	CourseTitle   string    `json:"course_title"`
+	ReviewerName  string    `json:"reviewer_name"`
+	ReviewerEmail string    `json:"reviewer_email"`
+	Rating        int       `json:"rating"`
+	Comment       string    `json:"comment"`
+	CreatedAt     time.Time `json:"created_at"`
+}
+
+// Recent lists the newest reviews across all courses; q matches the comment,
+// course title or reviewer email, maxRating keeps only low ratings (0 = all).
+func (r *Repository) Recent(q string, maxRating, limit int) ([]AdminReview, error) {
+	query := `SELECT r.id, r.course_id, c.title,
+        TRIM(CONCAT(COALESCE(p.first_name, ''), ' ', COALESCE(p.last_name, ''))), u.email,
+        r.rating, COALESCE(r.comment, ''), r.created_at
+        FROM reviews r
+        JOIN courses c ON c.id = r.course_id
+        JOIN users u ON u.id = r.user_id
+        LEFT JOIN profiles p ON p.user_id = r.user_id
+        WHERE 1=1`
+	args := []any{}
+	if q = strings.TrimSpace(q); q != "" {
+		like := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(q) + "%"
+		query += ` AND (r.comment LIKE ? OR c.title LIKE ? OR u.email LIKE ?)`
+		args = append(args, like, like, like)
+	}
+	if maxRating >= 1 && maxRating <= 5 {
+		query += ` AND r.rating <= ?`
+		args = append(args, maxRating)
+	}
+	query += ` ORDER BY r.id DESC LIMIT ?`
+	args = append(args, limit)
+	rows, err := r.db.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []AdminReview{}
+	for rows.Next() {
+		var v AdminReview
+		if err := rows.Scan(&v.ID, &v.CourseID, &v.CourseTitle, &v.ReviewerName, &v.ReviewerEmail,
+			&v.Rating, &v.Comment, &v.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
 func fail(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, ErrValidation):
@@ -230,6 +283,15 @@ func Register(mux *http.ServeMux, guard middleware.Guard, repo *Repository) {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}))
+	mux.Handle("GET /api/v1/admin/reviews", guard.Require(func(w http.ResponseWriter, r *http.Request) {
+		maxRating, _ := strconv.Atoi(r.URL.Query().Get("max_rating"))
+		out, err := repo.Recent(r.URL.Query().Get("q"), maxRating, 200)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		httpx.JSON(w, http.StatusOK, out)
+	}, middleware.RoleAdmin, middleware.RoleSuperAdmin))
 	mux.Handle("DELETE /api/v1/admin/reviews/{id}", guard.Require(func(w http.ResponseWriter, r *http.Request) {
 		p, _ := middleware.PrincipalFrom(r.Context())
 		id, ok := httpx.PathID(r, "id")

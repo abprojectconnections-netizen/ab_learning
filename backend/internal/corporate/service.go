@@ -128,6 +128,40 @@ func (s *Service) Me(ctx context.Context, userID int64) (Membership, error) {
 	return s.repo.Membership(ctx, userID)
 }
 
+// UpdatePath edits the name, goal, deadline and (optionally) courses of one
+// of the organization's paths. An active path keeps at least one course.
+func (s *Service) UpdatePath(ctx context.Context, userID, pathID int64, in UpdatePathInput) error {
+	org, err := s.org(ctx, userID)
+	if err != nil {
+		return err
+	}
+	in.Name = strings.TrimSpace(in.Name)
+	in.Goal = strings.TrimSpace(in.Goal)
+	if in.Name == "" || len([]rune(in.Name)) > 200 {
+		return ValidationError{"name is required (max 200 chars)"}
+	}
+	if len([]rune(in.Goal)) > 300 {
+		return ValidationError{"goal is too long (max 300 chars)"}
+	}
+	if in.Deadline != nil && *in.Deadline != "" {
+		if _, err := time.Parse("2006-01-02", *in.Deadline); err != nil {
+			return ValidationError{"deadline must be YYYY-MM-DD"}
+		}
+	} else {
+		in.Deadline = nil
+	}
+	if in.CourseIDs != nil {
+		seen := map[int64]bool{}
+		for _, id := range *in.CourseIDs {
+			if seen[id] {
+				return ValidationError{"duplicate course_ids"}
+			}
+			seen[id] = true
+		}
+	}
+	return s.repo.UpdatePath(ctx, org, pathID, in)
+}
+
 // SetPathStatus drafts, activates or archives one of the organization's paths.
 func (s *Service) SetPathStatus(ctx context.Context, userID, pathID int64, status string) error {
 	if status != "draft" && status != "active" && status != "archived" {

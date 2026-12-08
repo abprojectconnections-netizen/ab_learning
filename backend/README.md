@@ -43,6 +43,19 @@ staging and production.
   learner applies (20-2000 characters, once); approving it in the admin
   dashboard grants the INSTRUCTOR role (sign in again to pick it up).
 
+## Admin catalog management
+
+- `GET|POST /api/v1/admin/categories`, `PUT|DELETE /api/v1/admin/categories/{id}`
+  (ADMIN/SUPER_ADMIN): `{"name_th","name_en","slug"}`; an empty slug is
+  derived from `name_en`. Deleting is refused (409) while courses use the
+  category; every change is audited.
+- `GET /api/v1/admin/reviews?q=&max_rating=` lists the newest reviews for
+  moderation; `DELETE /api/v1/admin/reviews/{id}` removes one and recomputes
+  the course rating.
+- `PUT /api/v1/employer/jobs/{id}` also accepts `{"title","location","description"}`
+  and `PUT /api/v1/corporate/learning-paths/{id}` also accepts
+  `{"name","goal","deadline","course_ids"}`; sending only `status` works as before.
+
 ## Sign in with Firebase (optional)
 
 With `FIREBASE_PROJECT_ID` set, the app can sign in with Firebase

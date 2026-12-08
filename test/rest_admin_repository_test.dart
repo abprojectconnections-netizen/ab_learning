@@ -121,4 +121,70 @@ void main() {
     expect(jsonDecode(log.last.body), {'reference': 'TRX-001'});
     expect(() => repo.markPayoutPaid('4', 'x'), throwsArgumentError);
   });
+
+  group('payments, reviews and categories', () {
+    test('payments map amounts and refund sends the reason', () async {
+      final (repo, log) = harness((r) async => r.method == 'GET'
+          ? json([
+              {'id': 7, 'order_code': 'ORD-7', 'user_email': 'a@b.test', 'amount': 990, 'refunded_amount': 90,
+               'method': 'card', 'status': 'success', 'order_status': 'paid', 'paid_at': '2026-12-01T03:00:00Z'},
+            ])
+          : json({'refund_id': 1}));
+      final p = (await repo.payments(status: 'success')).single;
+      expect(log.single.url.toString(), 'https://api.example.test/api/v1/admin/payments?status=success');
+      expect(p.refundable, 900);
+      expect(p.canRefund, isTrue);
+      expect(p.paidAt, isNotNull);
+      await repo.refundPayment('7', reason: ' duplicate ');
+      await repo.refundPayment('7', amount: 100, reason: 'partial');
+      expect(log[1].url.path, '/api/v1/admin/payments/7/refund');
+      expect(jsonDecode(log[1].body), {'reason': 'duplicate'});
+      expect(jsonDecode(log[2].body), {'amount': 100, 'reason': 'partial'});
+      expect(repo.supportsCatalog, isTrue);
+    });
+
+    test('reviews filter and delete', () async {
+      final (repo, log) = harness((r) async => r.method == 'GET'
+          ? json([
+              {'id': 5, 'course_id': 3, 'course_title': 'Go', 'reviewer_name': 'Ann', 'reviewer_email': 'a@b.test',
+               'rating': 1, 'comment': 'spam', 'created_at': '2026-12-01T03:00:00Z'},
+            ])
+          : http.Response('', 204));
+      final r = (await repo.reviews(query: ' spam ', maxRating: 2)).single;
+      expect(log.single.url.queryParameters, {'q': 'spam', 'max_rating': '2'});
+      expect((r.id, r.courseTitle, r.rating), ('5', 'Go', 1));
+      await repo.reviews();
+      expect(log[1].url.toString(), 'https://api.example.test/api/v1/admin/reviews');
+      await repo.deleteReview('5');
+      expect('${log[2].method} ${log[2].url.path}', 'DELETE /api/v1/admin/reviews/5');
+    });
+
+    test('categories list, create, edit and delete', () async {
+      final (repo, log) = harness((r) async => switch (r.method) {
+            'GET' => json([
+                {'id': 1, 'name_th': 'โปรแกรม', 'name_en': 'Programming', 'slug': 'programming', 'course_count': 4},
+              ]),
+            'DELETE' => http.Response('', 204),
+            _ => json({'id': 2}, r.method == 'POST' ? 201 : 200),
+          });
+      final c = (await repo.categories()).single;
+      expect((c.id, c.slug, c.courseCount), ('1', 'programming', 4));
+      await repo.saveCategory(nameTh: ' ข้อมูล ', nameEn: 'Data');
+      await repo.saveCategory(id: '2', nameTh: 'ข้อมูล', nameEn: 'Data', slug: 'data-science');
+      await repo.deleteCategory('2');
+      expect(log.skip(1).map((r) => '${r.method} ${r.url.path}'), [
+        'POST /api/v1/admin/categories',
+        'PUT /api/v1/admin/categories/2',
+        'DELETE /api/v1/admin/categories/2',
+      ]);
+      expect(jsonDecode(log[1].body), {'name_th': 'ข้อมูล', 'name_en': 'Data', 'slug': ''});
+      expect(jsonDecode(log[2].body)['slug'], 'data-science');
+    });
+
+    test('conflicts surface as ApiException', () async {
+      final (repo, _) = harness((r) async => json({'error': 'conflict: 3 course(s) still use this category'}, 409));
+      await expectLater(repo.deleteCategory('1'),
+          throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 409)));
+    });
+  });
 }

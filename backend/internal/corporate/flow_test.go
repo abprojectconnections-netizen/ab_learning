@@ -388,3 +388,73 @@ func TestMyLearningPathsDatabaseError(t *testing.T) {
 	h.mock.ExpectQuery(`FROM learning_paths lp`).WillReturnError(errors.New("down"))
 	wantStatus(t, h.do(http.MethodGet, "/api/v1/me/learning-paths", middleware.RoleLearner, ""), http.StatusInternalServerError)
 }
+
+func TestEditPathHTTP(t *testing.T) {
+	path := "/api/v1/corporate/learning-paths/4"
+	t.Run("renames and replaces courses", func(t *testing.T) {
+		h := newHarness(t)
+		h.expectOrg(3)
+		h.mock.ExpectBegin()
+		h.mock.ExpectQuery(`SELECT status FROM learning_paths WHERE id = \? AND organization_id = \? FOR UPDATE`).WithArgs(int64(4), int64(3)).
+			WillReturnRows(sqlmock.NewRows([]string{"s"}).AddRow("active"))
+		h.mock.ExpectExec(`UPDATE learning_paths SET name = \?, goal = \?, deadline = \? WHERE id = \?`).
+			WithArgs("Onboarding v2", "Ship faster", "2027-01-31", int64(4)).WillReturnResult(sqlmock.NewResult(0, 1))
+		h.mock.ExpectQuery(`SELECT course_id FROM learning_path_courses`).WithArgs(int64(4)).
+			WillReturnRows(sqlmock.NewRows([]string{"c"}).AddRow(5))
+		h.mock.ExpectQuery(`SELECT 1 FROM courses WHERE id = \? AND status = 'published'`).WithArgs(int64(6)).
+			WillReturnRows(sqlmock.NewRows([]string{"x"}).AddRow(1))
+		h.mock.ExpectExec(`DELETE FROM learning_path_courses WHERE learning_path_id = \?`).WithArgs(int64(4)).WillReturnResult(sqlmock.NewResult(0, 1))
+		h.mock.ExpectExec(`INSERT INTO learning_path_courses`).WithArgs(int64(4), int64(5)).WillReturnResult(sqlmock.NewResult(1, 1))
+		h.mock.ExpectExec(`INSERT INTO learning_path_courses`).WithArgs(int64(4), int64(6)).WillReturnResult(sqlmock.NewResult(2, 1))
+		h.mock.ExpectCommit()
+		rec := h.do(http.MethodPut, path, middleware.RoleCorpAdmin, `{"name":" Onboarding v2 ","goal":"Ship faster","deadline":"2027-01-31","course_ids":[5,6]}`)
+		wantStatus(t, rec, http.StatusOK)
+	})
+	t.Run("details only, then status", func(t *testing.T) {
+		h := newHarness(t)
+		h.expectOrg(3)
+		h.mock.ExpectBegin()
+		h.mock.ExpectQuery(`SELECT status FROM learning_paths`).WillReturnRows(sqlmock.NewRows([]string{"s"}).AddRow("draft"))
+		h.mock.ExpectExec(`UPDATE learning_paths SET name`).WithArgs("Path", "", nil, int64(4)).WillReturnResult(sqlmock.NewResult(0, 1))
+		h.mock.ExpectCommit()
+		h.expectOrg(3)
+		h.mock.ExpectExec(`UPDATE learning_paths SET status`).WithArgs("archived", int64(4), int64(3)).WillReturnResult(sqlmock.NewResult(0, 1))
+		wantStatus(t, h.do(http.MethodPut, path, middleware.RoleCorpAdmin, `{"name":"Path","deadline":"","status":"archived"}`), http.StatusOK)
+	})
+	t.Run("an active path keeps a course", func(t *testing.T) {
+		h := newHarness(t)
+		h.expectOrg(3)
+		h.mock.ExpectBegin()
+		h.mock.ExpectQuery(`SELECT status FROM learning_paths`).WillReturnRows(sqlmock.NewRows([]string{"s"}).AddRow("active"))
+		h.mock.ExpectExec(`UPDATE learning_paths SET name`).WillReturnResult(sqlmock.NewResult(0, 1))
+		h.mock.ExpectRollback()
+		wantStatus(t, h.do(http.MethodPut, path, middleware.RoleCorpAdmin, `{"name":"Path","course_ids":[]}`), http.StatusUnprocessableEntity)
+	})
+	t.Run("unpublished new course is 404", func(t *testing.T) {
+		h := newHarness(t)
+		h.expectOrg(3)
+		h.mock.ExpectBegin()
+		h.mock.ExpectQuery(`SELECT status FROM learning_paths`).WillReturnRows(sqlmock.NewRows([]string{"s"}).AddRow("draft"))
+		h.mock.ExpectExec(`UPDATE learning_paths SET name`).WillReturnResult(sqlmock.NewResult(0, 1))
+		h.mock.ExpectQuery(`SELECT course_id FROM learning_path_courses`).WillReturnRows(sqlmock.NewRows([]string{"c"}))
+		h.mock.ExpectQuery(`SELECT 1 FROM courses`).WillReturnError(sql.ErrNoRows)
+		h.mock.ExpectRollback()
+		wantStatus(t, h.do(http.MethodPut, path, middleware.RoleCorpAdmin, `{"name":"Path","course_ids":[9]}`), http.StatusNotFound)
+	})
+	t.Run("other organization's path is 404", func(t *testing.T) {
+		h := newHarness(t)
+		h.expectOrg(3)
+		h.mock.ExpectBegin()
+		h.mock.ExpectQuery(`SELECT status FROM learning_paths`).WillReturnError(sql.ErrNoRows)
+		h.mock.ExpectRollback()
+		wantStatus(t, h.do(http.MethodPut, path, middleware.RoleCorpAdmin, `{"name":"Path"}`), http.StatusNotFound)
+	})
+	t.Run("validation", func(t *testing.T) {
+		for _, body := range []string{`{"name":" "}`, `{"name":"P","deadline":"31/01/2027"}`, `{"name":"P","course_ids":[1,1]}`,
+			`{"name":"P","goal":"` + strings.Repeat("g", 301) + `"}`} {
+			h := newHarness(t)
+			h.expectOrg(3)
+			wantStatus(t, h.do(http.MethodPut, path, middleware.RoleCorpAdmin, body), http.StatusUnprocessableEntity)
+		}
+	})
+}

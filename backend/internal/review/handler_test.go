@@ -1,6 +1,7 @@
 package review
 
 import (
+	"database/sql"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -140,5 +141,28 @@ func TestModerateReviewHTTP(t *testing.T) {
 	mock.ExpectRollback()
 	if rec := reviewReq(t, mux, http.MethodDelete, "/api/v1/admin/reviews/9", middleware.RoleAdmin, ""); rec.Code != http.StatusInternalServerError {
 		t.Errorf("db error: %d", rec.Code)
+	}
+}
+
+func TestAdminRecentReviews(t *testing.T) {
+	mux, mock := reviewMux(t)
+	mock.ExpectQuery(`FROM reviews r\s+JOIN courses c .* AND \(r.comment LIKE \? OR c.title LIKE \? OR u.email LIKE \?\) AND r.rating <= \? ORDER BY r.id DESC LIMIT \?`).
+		WithArgs(`%50\%%`, `%50\%%`, `%50\%%`, 2, 200).
+		WillReturnRows(sqlmock.NewRows([]string{"id", "cid", "title", "name", "email", "rating", "comment", "at"}).
+			AddRow(5, 3, "Go 101", "Ann L", "ann@example.test", 1, "spam 50%", time.Now()))
+	rec := reviewReq(t, mux, http.MethodGet, "/api/v1/admin/reviews?q=50%25&max_rating=2", middleware.RoleAdmin, "")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"course_title":"Go 101"`) {
+		t.Fatalf("%d %s", rec.Code, rec.Body.String())
+	}
+	mock.ExpectQuery(`FROM reviews r`).WithArgs(200).WillReturnRows(sqlmock.NewRows([]string{"id"}))
+	if rec := reviewReq(t, mux, http.MethodGet, "/api/v1/admin/reviews", middleware.RoleSuperAdmin, ""); rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != "[]" {
+		t.Fatalf("empty %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := reviewReq(t, mux, http.MethodGet, "/api/v1/admin/reviews", middleware.RoleLearner, ""); rec.Code != http.StatusForbidden {
+		t.Fatalf("learner %d", rec.Code)
+	}
+	mock.ExpectQuery(`FROM reviews r`).WillReturnError(sql.ErrConnDone)
+	if rec := reviewReq(t, mux, http.MethodGet, "/api/v1/admin/reviews", middleware.RoleAdmin, ""); rec.Code != http.StatusInternalServerError {
+		t.Fatalf("db %d", rec.Code)
 	}
 }

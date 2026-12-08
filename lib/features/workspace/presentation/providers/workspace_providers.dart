@@ -97,3 +97,19 @@ final adminPayoutsProvider = FutureProvider.autoDispose<List<AdminPayout>>(
 
 final auditLogProvider = FutureProvider.autoDispose<List<AuditEntry>>(
     (ref) => ref.watch(adminRepositoryProvider).auditLog());
+
+// ---- Catalog administration (Go API) ----
+final adminPaymentsProvider = FutureProvider.autoDispose<List<AdminPayment>>(
+    (ref) => ref.watch(adminRepositoryProvider).payments());
+
+/// Review moderation filter: free text and "rating at most" (0 = any).
+final adminReviewFilterProvider = StateProvider.autoDispose<({String query, int maxRating})>(
+    (ref) => (query: '', maxRating: 0));
+
+final adminReviewsProvider = FutureProvider.autoDispose<List<AdminReview>>((ref) {
+  final f = ref.watch(adminReviewFilterProvider);
+  return ref.watch(adminRepositoryProvider).reviews(query: f.query, maxRating: f.maxRating);
+});
+
+final adminCategoriesProvider = FutureProvider.autoDispose<List<AdminCategory>>(
+    (ref) => ref.watch(adminRepositoryProvider).categories());

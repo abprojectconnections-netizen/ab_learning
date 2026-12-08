@@ -195,6 +195,29 @@ func (r *Repository) SetJobStatus(ctx context.Context, userID, jobID int64, stat
 	return err
 }
 
+func (r *Repository) UpdateJob(ctx context.Context, userID, jobID int64, in CreateJobInput) error {
+	employerID, _, err := r.employerIDByUserID(ctx, userID)
+	if err != nil {
+		return err
+	}
+	res, err := r.db.ExecContext(ctx, `UPDATE jobs SET title = ?, description = ?, location = ?
+		WHERE id = ? AND employer_id = ?`, in.Title, in.Description, in.Location, jobID, employerID)
+	if err != nil {
+		return err
+	}
+	var exists int
+	// Zero rows changed is also what an unchanged save returns: confirm ownership.
+	if n, _ := res.RowsAffected(); n == 0 {
+		if err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM jobs WHERE id = ? AND employer_id = ?`, jobID, employerID).Scan(&exists); err != nil {
+			return err
+		}
+		if exists == 0 {
+			return sql.ErrNoRows
+		}
+	}
+	return nil
+}
+
 // OpenJob is a job as learners see it on the job board.
 type OpenJob struct {
 	ID             int64  `json:"id"`

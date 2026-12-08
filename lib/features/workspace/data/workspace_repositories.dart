@@ -30,6 +30,11 @@ abstract class OrgRepository {
   /// Active learning paths of every organization the signed-in user belongs to.
   Future<List<LearningPath>> myPaths();
   Future<void> setPathStatus(String pathId, String status);
+
+  /// Edits a path's title and description; [courseIds], when given,
+  /// replaces its course list.
+  Future<void> updatePath(String pathId,
+      {required String title, required String description, List<String>? courseIds});
   Future<List<TeamMemberProgress>> teamProgress();
 }
 
@@ -157,6 +162,17 @@ class FirebaseOrgRepository implements OrgRepository {
   }
 
   @override
+  Future<void> updatePath(String pathId,
+      {required String title, required String description, List<String>? courseIds}) {
+    return _db.collection('learning_paths').doc(pathId).update({
+      'title': title.trim(),
+      'description': description.trim(),
+      if (courseIds != null) 'courseIds': courseIds,
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  @override
   Future<void> setPathStatus(String pathId, String status) {
     return _db.collection('learning_paths').doc(pathId).update({
       'status': status,
@@ -190,6 +206,10 @@ abstract class RecruitmentRepository {
   Future<List<JobPosting>> myJobs();
   Future<void> createJob({required String title, required String location});
   Future<void> setJobStatus(String jobId, String status);
+
+  /// Edits an own job's title, location and (Go API only) description.
+  Future<void> updateJob(String jobId,
+      {required String title, required String location, String description = ''});
   Future<List<JobApplication>> applications();
   Future<void> setApplicationStatus(String applicationId, String status);
 }
@@ -230,6 +250,18 @@ class FirebaseRecruitmentRepository implements RecruitmentRepository {
       'location': location.trim(),
       'status': 'open',
       'createdAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  /// Firestore job postings have no description field (rules allow title
+  /// and location only).
+  @override
+  Future<void> updateJob(String jobId,
+      {required String title, required String location, String description = ''}) {
+    return _db.collection('job_postings').doc(jobId).update({
+      'title': title.trim(),
+      'location': location.trim(),
+      'updatedAt': FieldValue.serverTimestamp(),
     });
   }
 
@@ -293,6 +325,28 @@ abstract class AdminRepository {
   /// Records that a pending payout was paid outside the platform (e.g. a bank
   /// transfer). [reference] is the transfer reference; nothing is moved here.
   Future<void> markPayoutPaid(String payoutId, String reference);
+
+  /// Payments, reviews and categories are managed through the Go API; the
+  /// Firebase build has no such admin endpoints (the tabs say so).
+  bool get supportsCatalog;
+
+  Future<List<AdminPayment>> payments({String status = ''});
+
+  /// Refunds [amount] (everything still refundable when null) back to the
+  /// buyer through the payment provider (sandbox/test mode locally).
+  Future<void> refundPayment(String paymentId, {double? amount, required String reason});
+
+  Future<List<AdminReview>> reviews({String query = '', int maxRating = 0});
+  Future<void> deleteReview(String reviewId);
+
+  Future<List<AdminCategory>> categories();
+
+  /// Creates a category, or edits it when [id] is given. An empty [slug] is
+  /// derived from the English name by the server.
+  Future<void> saveCategory({String? id, required String nameTh, required String nameEn, String slug = ''});
+
+  /// Deletes an unused category (the server refuses while courses use it).
+  Future<void> deleteCategory(String id);
 }
 
 class FirebaseAdminRepository implements AdminRepository {
@@ -461,4 +515,32 @@ class FirebaseAdminRepository implements AdminRepository {
       );
     }).toList();
   }
+
+  @override
+  bool get supportsCatalog => false;
+
+  static Never _goApiOnly() =>
+      throw UnsupportedError('Payments, reviews and categories are managed through the Go API.');
+
+  @override
+  Future<List<AdminPayment>> payments({String status = ''}) async => _goApiOnly();
+
+  @override
+  Future<void> refundPayment(String paymentId, {double? amount, required String reason}) async => _goApiOnly();
+
+  @override
+  Future<List<AdminReview>> reviews({String query = '', int maxRating = 0}) async => _goApiOnly();
+
+  @override
+  Future<void> deleteReview(String reviewId) async => _goApiOnly();
+
+  @override
+  Future<List<AdminCategory>> categories() async => _goApiOnly();
+
+  @override
+  Future<void> saveCategory({String? id, required String nameTh, required String nameEn, String slug = ''}) async =>
+      _goApiOnly();
+
+  @override
+  Future<void> deleteCategory(String id) async => _goApiOnly();
 }
