@@ -88,6 +88,10 @@ class FirebaseOrderRepository implements OrderRepository {
   }
 
   @override
+  Future<void> simulateSandboxPayment(String orderId, {required bool succeed}) =>
+      throw UnsupportedError('Sandbox payments need the Go API backend.');
+
+  @override
   Future<void> confirmMockPayment(String orderId) async {
     await _callables.call('confirmMockPayment', {'transactionId': orderId});
   }

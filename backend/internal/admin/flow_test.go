@@ -203,6 +203,8 @@ func TestInstructorApproval(t *testing.T) {
 		f.mock.ExpectQuery(`SELECT verified_at FROM instructors WHERE id = \? FOR UPDATE`).WithArgs(int64(4)).
 			WillReturnRows(sqlmock.NewRows([]string{"v"}).AddRow(nil))
 		f.mock.ExpectExec(`UPDATE instructors SET verified_at = NOW\(\)`).WithArgs(int64(4)).WillReturnResult(sqlmock.NewResult(0, 1))
+		f.mock.ExpectExec(`UPDATE users u JOIN instructors i .* code = 'INSTRUCTOR'.* code = 'LEARNER'`).WithArgs(int64(4)).
+			WillReturnResult(sqlmock.NewResult(0, 1))
 		f.mock.ExpectExec(`INSERT INTO audit_logs`).WithArgs(int64(1), "instructor.verify", "instructor", int64(4), sqlmock.AnyArg()).
 			WillReturnResult(sqlmock.NewResult(1, 1))
 		f.mock.ExpectCommit()

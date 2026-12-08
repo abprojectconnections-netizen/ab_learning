@@ -155,6 +155,13 @@ func (r *Repository) ApproveInstructor(instructorID, adminID int64) error {
 	if _, err := tx.Exec(`UPDATE instructors SET verified_at = NOW() WHERE id = ?`, instructorID); err != nil {
 		return err
 	}
+	// A learner who applied (POST /api/v1/me/instructor-application) becomes an
+	// instructor; other roles (e.g. an admin with an instructor profile) stay.
+	if _, err := tx.Exec(`UPDATE users u JOIN instructors i ON i.user_id = u.id
+		SET u.role_id = (SELECT id FROM roles WHERE code = 'INSTRUCTOR')
+		WHERE i.id = ? AND u.role_id = (SELECT id FROM roles WHERE code = 'LEARNER')`, instructorID); err != nil {
+		return err
+	}
 	if err := audit(tx, adminID, "instructor.verify", "instructor", instructorID,
 		map[string]any{"verified": true}); err != nil {
 		return err
