@@ -1,0 +1,30 @@
+# Staging: one origin serves the Flutter web app and proxies the API, so the
+# app calls the API same-origin. Caddy obtains and renews the TLS certificate.
+{$STAGING_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Frame-Options "DENY"
+		# Staging must never show up in search results.
+		X-Robots-Tag "noindex, nofollow"
+	}
+
+	@api path /api/* /uploads/*
+	handle @api {
+		reverse_proxy api:8080
+	}
+
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}

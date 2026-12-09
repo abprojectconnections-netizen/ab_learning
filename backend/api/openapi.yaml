@@ -680,7 +680,7 @@ paths:
       description: "The same Idempotency-Key with the same body returns the original response; with a different body it is rejected. Live payments are impossible until explicitly authorized (PAYMENT_MODE must be sandbox)."
       security: [{ bearerAuth: [] }]
       parameters:
-        - { name: Idempotency-Key, in: header, schema: { type: string, maxLength: 200 } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 8, maxLength: 128 } }
       requestBody:
         required: true
         content:

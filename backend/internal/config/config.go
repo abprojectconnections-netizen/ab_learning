@@ -18,6 +18,10 @@ type Config struct {
 	MaxVideoMB int64
 	// MediaURLTTLMinutes is how long a signed lesson-video URL stays valid.
 	MediaURLTTLMinutes int64
+	// SandboxPayEnabled lets STAGING testers finish sandbox checkouts with
+	// POST /api/v1/sandbox/orders/{id}/pay (always on in dev/test, never in
+	// production). No real money moves: PAYMENT_MODE must be sandbox.
+	SandboxPayEnabled  bool
 	MigrationsDir      string
 	SeedDev            bool
 	CORSAllowOrigin    string
@@ -69,6 +73,7 @@ func Load() Config {
 		StripeSecretKey:      os.Getenv("STRIPE_SECRET_KEY"),
 		StripeAPIBase:        os.Getenv("STRIPE_API_BASE"),
 	}
+	c.SandboxPayEnabled = os.Getenv("SANDBOX_PAY_ENABLED") == "true"
 	c.FirebaseProjectID = strings.TrimSpace(os.Getenv("FIREBASE_PROJECT_ID"))
 	c.FirebaseAuthEmulatorHost = strings.TrimSpace(os.Getenv("FIREBASE_AUTH_EMULATOR_HOST"))
 	c.CheckoutReturnOrigins = splitList(get("CHECKOUT_RETURN_ORIGINS", c.CORSAllowOrigin))
@@ -112,6 +117,9 @@ func (c Config) Validate() error {
 	}
 	if c.FirebaseAuthEmulatorHost != "" {
 		return fmt.Errorf("FIREBASE_AUTH_EMULATOR_HOST must not be set in staging and production (unsigned tokens)")
+	}
+	if c.Env == "production" && c.SandboxPayEnabled {
+		return fmt.Errorf("SANDBOX_PAY_ENABLED must not be set in production")
 	}
 	if len(c.PaymentWebhookSecret) < 32 {
 		return fmt.Errorf("PAYMENT_WEBHOOK_SECRET must contain at least 32 characters in staging and production")

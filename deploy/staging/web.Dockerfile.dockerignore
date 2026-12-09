@@ -1,0 +1,9 @@
+# Context for web.Dockerfile is the repo root: send only what the Flutter build needs.
+*
+!pubspec.yaml
+!pubspec.lock
+!analysis_options.yaml
+!lib/
+!web/
+!assets/
+!deploy/staging/Caddyfile

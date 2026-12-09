@@ -1,0 +1,109 @@
+# AB Learning — STAGING stack for one Linux VM with Docker.
+#
+#   https://$STAGING_DOMAIN/          Flutter web app (built with API_BASE_URL = the same origin)
+#   https://$STAGING_DOMAIN/api/...   Go API        (Caddy reverse proxy, automatic HTTPS)
+#
+# Settings and secrets come from deploy/staging/.env (git-ignored; create it
+# with ./init-env.sh). Staging has its own database and secrets, never the
+# production ones. Payments stay in sandbox / Stripe TEST mode: the API refuses
+# to start otherwise. See docs/staging.md.
+
+name: ablearning-staging
+
+services:
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?run ./init-env.sh}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-ablearning}
+      MYSQL_USER: ${MYSQL_USER:-ablearning}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?run ./init-env.sh}
+    # No published port: only the api and backup containers reach MySQL.
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  api:
+    image: ablearning-api:${RELEASE:-latest}
+    build: ../../backend
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      APP_ENV: staging
+      PORT: "8080"
+      DB_DSN: "${MYSQL_USER:-ablearning}:${MYSQL_PASSWORD}@tcp(mysql:3306)/${MYSQL_DATABASE:-ablearning}?parseTime=true&charset=utf8mb4&loc=UTC"
+      JWT_SECRET: ${JWT_SECRET:?run ./init-env.sh}
+      CORS_ALLOW_ORIGIN: https://${STAGING_DOMAIN:?set STAGING_DOMAIN}
+      CHECKOUT_RETURN_ORIGINS: https://${STAGING_DOMAIN}
+      SEED_DEV: "false"
+      PAYMENT_MODE: sandbox
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-sandbox}
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:?run ./init-env.sh}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      SANDBOX_PAY_ENABLED: ${SANDBOX_PAY_ENABLED:-true}
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:-}
+      RATE_LIMIT_REQUESTS: ${RATE_LIMIT_REQUESTS:-120}
+      RATE_LIMIT_WINDOW_SECONDS: ${RATE_LIMIT_WINDOW_SECONDS:-60}
+      MAX_VIDEO_MB: ${MAX_VIDEO_MB:-500}
+      UPLOAD_DIR: /app/uploads
+    volumes:
+      - uploads_data:/app/uploads
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/api/v1/health | grep -q ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  web:
+    image: ablearning-web:${RELEASE:-latest}
+    build:
+      context: ../..
+      dockerfile: deploy/staging/web.Dockerfile
+      args:
+        API_BASE_URL: https://${STAGING_DOMAIN}
+        SANDBOX_PAY: ${SANDBOX_PAY_ENABLED:-true}
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      STAGING_DOMAIN: ${STAGING_DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+
+  # Daily logical backup of MySQL plus the uploads volume, kept for
+  # BACKUP_KEEP_DAYS days in the backups volume (copy them off the VM too).
+  backup:
+    image: mysql:8.0
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      MYSQL_PWD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-ablearning}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
+    volumes:
+      - backups:/backups
+      - uploads_data:/uploads:ro
+      - ./backup.sh:/usr/local/bin/backup.sh:ro
+    entrypoint: ["sh", "-c", "while true; do sh /usr/local/bin/backup.sh || echo 'backup FAILED'; sleep $$BACKUP_INTERVAL_SECONDS; done"]
+
+volumes:
+  mysql_data:
+  uploads_data:
+  caddy_data:
+  caddy_config:
+  backups:

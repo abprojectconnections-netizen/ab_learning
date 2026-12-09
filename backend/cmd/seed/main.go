@@ -1,9 +1,14 @@
 // Command seed loads demo/test data (db/seed/demo_data.sql, then
 // db/seed/main_accounts_data.sql for the *@ablearning.co accounts created by
-// SEED_DEV) into a LOCAL or TEST database. Each file is applied once. It never runs against staging or production and refuses
-// database hosts that are not local unless ALLOW_REMOTE_SEED=yes is set.
+// SEED_DEV) into a LOCAL or TEST database. Each file is applied once. It
+// refuses database hosts that are not local unless ALLOW_REMOTE_SEED=yes.
+//
+// STAGING (acceptance testing only): with ALLOW_STAGING_SEED=yes and a strong
+// SEED_PASSWORD it also creates the *@ablearning.co accounts, all with that
+// password instead of the well-known dev one. PRODUCTION is always refused.
 //
 //	APP_ENV=dev DB_DSN=... go run ./cmd/seed
+//	APP_ENV=staging ALLOW_STAGING_SEED=yes SEED_PASSWORD=... ab-seed
 package main
 
 import (
@@ -30,7 +35,8 @@ const (
 
 func main() {
 	cfg := config.Load()
-	if err := guard(cfg); err != nil {
+	password, err := guard(cfg)
+	if err != nil {
 		log.Fatalf("seed refused: %v", err)
 	}
 
@@ -47,7 +53,7 @@ func main() {
 		log.Fatalf("read %s: %v", file, err)
 	}
 
-	hash, err := security.HashPassword(database.DevPassword)
+	hash, err := security.HashPassword(password)
 	if err != nil {
 		log.Fatalf("hash password: %v", err)
 	}
@@ -71,6 +77,16 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 
+	if cfg.Env == "staging" {
+		// SEED_DEV is forbidden in staging, so create the main accounts here,
+		// before the demo data (SeedAccounts only runs on an empty users table).
+		if err := database.SeedAccounts(db, password); err != nil {
+			log.Fatalf("seed staging accounts: %v", err)
+		}
+		if _, err := database.EnsureSuperAdmin(db, "superadmin@ablearning.co", password); err != nil {
+			log.Fatalf("seed staging super admin: %v", err)
+		}
+	}
 	var n int
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users WHERE email = ?`, marker).Scan(&n); err != nil {
 		log.Fatalf("check existing demo data: %v", err)
@@ -84,7 +100,9 @@ func main() {
 		}
 		fmt.Println("demo data loaded")
 	}
-	ensureSuperAdmin(db)
+	if _, err := database.EnsureSuperAdmin(db, "demo.superadmin@example.test", password); err != nil {
+		log.Fatalf("seed super admin: %v", err)
+	}
 	seedMainAccounts(ctx, db, hash)
 }
 
@@ -121,34 +139,38 @@ func seedMainAccounts(ctx context.Context, db *sql.DB, hash string) {
 	fmt.Println("main account data loaded")
 }
 
-func guard(cfg config.Config) error {
-	if cfg.Env == "staging" || cfg.Env == "production" {
-		return fmt.Errorf("APP_ENV=%s", cfg.Env)
+// minSeedPassword is the shortest SEED_PASSWORD accepted for staging.
+const minSeedPassword = 12
+
+// guard decides whether seeding may run and returns the demo password.
+func guard(cfg config.Config) (string, error) {
+	switch cfg.Env {
+	case "production":
+		return "", fmt.Errorf("APP_ENV=production: demo data is never loaded into production")
+	case "staging":
+		if os.Getenv("ALLOW_STAGING_SEED") != "yes" {
+			return "", fmt.Errorf("APP_ENV=staging: set ALLOW_STAGING_SEED=yes to load acceptance-test data")
+		}
+		pw := os.Getenv("SEED_PASSWORD")
+		if len(pw) < minSeedPassword || pw == database.DevPassword {
+			return "", fmt.Errorf("staging needs SEED_PASSWORD of at least %d characters (not the dev password)", minSeedPassword)
+		}
+		return pw, nil // staging has its own database server (compose service "mysql")
 	}
 	dsn, err := mysql.ParseDSN(cfg.DBDSN)
 	if err != nil {
-		return fmt.Errorf("parse DB_DSN: %w", err)
+		return "", fmt.Errorf("parse DB_DSN: %w", err)
 	}
 	host := dsn.Addr
 	local := strings.HasPrefix(host, "127.0.0.1") || strings.HasPrefix(host, "localhost") ||
 		strings.HasPrefix(host, "[::1]") || strings.HasPrefix(host, "mysql:")
 	if !local && os.Getenv("ALLOW_REMOTE_SEED") != "yes" {
-		return fmt.Errorf("database host %q is not local (set ALLOW_REMOTE_SEED=yes only for a disposable test database)", host)
+		return "", fmt.Errorf("database host %q is not local (set ALLOW_REMOTE_SEED=yes only for a disposable test database)", host)
 	}
-	return nil
+	return database.DevPassword, nil
 }
 
 func sqlEscape(s string) string {
 	s = strings.ReplaceAll(s, `\`, `\\`)
 	return strings.ReplaceAll(s, `'`, `\'`)
-}
-
-// ensureSuperAdmin runs after the demo script (whose profile insert covers
-// every demo.% user) and on later runs, so older demo databases get it too.
-func ensureSuperAdmin(db *sql.DB) {
-	if created, err := database.EnsureDevSuperAdmin(db, "demo.superadmin@example.test"); err != nil {
-		log.Fatalf("seed super admin: %v", err)
-	} else if created {
-		fmt.Println("created demo.superadmin@example.test")
-	}
 }

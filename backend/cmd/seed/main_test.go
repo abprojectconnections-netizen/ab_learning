@@ -8,6 +8,9 @@ import (
 	"testing"
 
 	"github.com/DATA-DOG/go-sqlmock"
+
+	"github.com/ablearning/api/internal/config"
+	"github.com/ablearning/api/internal/database"
 )
 
 func TestSeedMainAccounts(t *testing.T) {
@@ -52,4 +55,31 @@ func TestSeedMainAccounts(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
+}
+
+func TestGuard(t *testing.T) {
+	cases := []struct {
+		name, env, dsn, allowStaging, password string
+		wantErr                                bool
+		wantPassword                           string
+	}{
+		{"production is always refused", "production", "u:p@tcp(mysql:3306)/db", "yes", "a-very-strong-password", true, ""},
+		{"staging needs the opt-in", "staging", "u:p@tcp(mysql:3306)/db", "", "a-very-strong-password", true, ""},
+		{"staging needs a strong password", "staging", "u:p@tcp(mysql:3306)/db", "yes", "short", true, ""},
+		{"staging refuses the dev password", "staging", "u:p@tcp(mysql:3306)/db", "yes", database.DevPassword, true, ""},
+		{"staging with opt-in", "staging", "u:p@tcp(db.example.test:3306)/db", "yes", "a-very-strong-password", false, "a-very-strong-password"},
+		{"dev local uses the dev password", "dev", "u:p@tcp(127.0.0.1:3306)/db", "", "", false, database.DevPassword},
+		{"dev remote is refused", "dev", "u:p@tcp(db.example.test:3306)/db", "", "", true, ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Setenv("ALLOW_STAGING_SEED", c.allowStaging)
+			t.Setenv("SEED_PASSWORD", c.password)
+			t.Setenv("ALLOW_REMOTE_SEED", "")
+			pw, err := guard(config.Config{Env: c.env, DBDSN: c.dsn})
+			if (err != nil) != c.wantErr || pw != c.wantPassword {
+				t.Fatalf("guard = %q, %v", pw, err)
+			}
+		})
+	}
 }

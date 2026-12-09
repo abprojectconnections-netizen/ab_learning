@@ -136,7 +136,8 @@ func main() {
 		paymentGateway = gw
 		paymentSvc := payment.NewService(payment.NewRepository(db), gw).WithReturnOrigins(cfg.CheckoutReturnOrigins)
 		payment.Register(mux, guard, paymentSvc)
-		if gw.Name() == payment.SandboxProvider && (cfg.Env == "dev" || cfg.Env == "test") {
+		localEnv := cfg.Env == "dev" || cfg.Env == "test"
+		if gw.Name() == payment.SandboxProvider && (localEnv || (cfg.Env == "staging" && cfg.SandboxPayEnabled)) {
 			// Lets the app finish a sandbox checkout without a payment provider.
 			payment.RegisterSandboxPay(mux, guard, paymentSvc)
 			log.Printf("payments: POST /api/v1/sandbox/orders/{id}/pay enabled (%s only)", cfg.Env)

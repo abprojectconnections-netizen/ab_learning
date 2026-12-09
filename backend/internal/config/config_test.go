@@ -30,6 +30,7 @@ func TestValidateRequiresProductionSecretsAndOrigins(t *testing.T) {
 		{"live payment mode", func(c *Config) { c.PaymentMode = "live" }},
 		{"short payment webhook secret", func(c *Config) { c.PaymentWebhookSecret = "short" }},
 		{"firebase auth emulator", func(c *Config) { c.FirebaseAuthEmulatorHost = "127.0.0.1:9099" }},
+		{"sandbox pay endpoint", func(c *Config) { c.SandboxPayEnabled = true }},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -85,5 +86,17 @@ func TestFirebaseAuthEmulatorAllowedOnlyInDevAndTest(t *testing.T) {
 		if err := c.Validate(); err != nil {
 			t.Fatalf("%s: emulator rejected: %v", env, err)
 		}
+	}
+}
+
+func TestSandboxPayAllowedInStaging(t *testing.T) {
+	c := Config{
+		Env: "staging", DBDSN: "app:secret@tcp(mysql:3306)/ab", JWTSecret: "01234567890123456789012345678901",
+		CORSAllowOrigin: "https://app.staging.example.com", MaxVideoMB: 500, RateLimitRequests: 120,
+		RateLimitWindowSec: 60, PaymentMode: "sandbox", PaymentWebhookSecret: "01234567890123456789012345678901",
+		SandboxPayEnabled: true,
+	}
+	if err := c.Validate(); err != nil {
+		t.Fatalf("staging with SANDBOX_PAY_ENABLED rejected: %v", err)
 	}
 }

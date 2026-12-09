@@ -23,11 +23,17 @@ const String kAuthProvider = String.fromEnvironment('AUTH_PROVIDER');
 /// Build environment (--dart-define=ENV=dev|test|staging|production).
 const String kAppEnv = String.fromEnvironment('ENV', defaultValue: 'dev');
 
+/// Staging builds opt in with --dart-define=SANDBOX_PAY=true, matching the
+/// API's SANDBOX_PAY_ENABLED=true (never in production).
+const bool kSandboxPay = bool.fromEnvironment('SANDBOX_PAY');
+
 /// Local/test builds against the Go API can finish a checkout with the API's
 /// sandbox payment simulator (POST /api/v1/sandbox/orders/{id}/pay). The API
-/// offers it only with APP_ENV dev/test and PAYMENT_PROVIDER=sandbox.
+/// offers it with APP_ENV dev/test, or staging with SANDBOX_PAY_ENABLED=true,
+/// and PAYMENT_PROVIDER=sandbox.
 final sandboxPaymentsProvider = Provider<bool>((ref) =>
-    ref.watch(useRestBackendProvider) && (kAppEnv == 'dev' || kAppEnv == 'test'));
+    ref.watch(useRestBackendProvider) &&
+    (kAppEnv == 'dev' || kAppEnv == 'test' || (kAppEnv == 'staging' && kSandboxPay)));
 
 final useFirebaseLoginProvider = Provider<bool>((ref) =>
     ref.watch(useRestBackendProvider) &&
