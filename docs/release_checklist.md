@@ -17,3 +17,7 @@
 All features read and write live Firebase data and CI (`flutter analyze`, `flutter test`, Firestore/Storage rules tests, Functions lint) runs on every pull request. Still open before Beta: a real DEV/Beta Firebase project exercised end to end, Stripe secrets and webhook configuration, privacy policy and data-retention decisions, a production deploy workflow, and device testing on Android/iOS.
 
 Account deletion (`deleteMyAccount`) removes personal data and keeps anonymised financial records; users who still own courses or organizations must transfer them first.
+
+## Staging
+
+The Go API + MySQL staging stack, its deploy/rollback/backup procedure and the acceptance checklist are in [staging.md](staging.md).

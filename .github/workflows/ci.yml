@@ -310,3 +310,17 @@ jobs:
       - run: >
           npx --yes firebase-tools@latest emulators:exec --only firestore,storage
           --project demo-ab-learning "npm test --prefix rules-tests"
+
+  staging-config:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: deploy/staging
+    steps:
+      - uses: actions/checkout@v4
+      - name: Staging compose file resolves with a generated .env
+        run: |
+          ./init-env.sh staging.example.test
+          docker compose config -q
+      - name: Shell scripts parse
+        run: for f in *.sh; do sh -n "$f"; done

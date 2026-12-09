@@ -12,7 +12,12 @@ import (
 const DevPassword = "Password123!"
 
 // SeedDev inserts demo accounts + catalog data if the users table is empty.
-func SeedDev(db *sql.DB) error {
+func SeedDev(db *sql.DB) error { return SeedAccounts(db, DevPassword) }
+
+// SeedAccounts is SeedDev with a chosen password for every demo account. The
+// staging seed (cmd/seed, ALLOW_STAGING_SEED=yes) uses it with a strong
+// SEED_PASSWORD so a public staging URL never accepts the well-known one.
+func SeedAccounts(db *sql.DB, password string) error {
 	var n int
 	if err := db.QueryRow(`SELECT COUNT(*) FROM users`).Scan(&n); err != nil {
 		return err
@@ -20,7 +25,7 @@ func SeedDev(db *sql.DB) error {
 	if n > 0 {
 		return nil
 	}
-	hash, err := security.HashPassword(DevPassword)
+	hash, err := security.HashPassword(password)
 	if err != nil {
 		return err
 	}
@@ -183,7 +188,11 @@ func SeedDev(db *sql.DB) error {
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	log.Printf("dev seed applied (all demo accounts use password %q)", DevPassword)
+	if password == DevPassword {
+		log.Printf("dev seed applied (all demo accounts use password %q)", DevPassword)
+	} else {
+		log.Printf("seed applied (demo accounts use the SEED_PASSWORD you supplied)")
+	}
 	return nil
 }
 
@@ -191,6 +200,11 @@ func SeedDev(db *sql.DB) error {
 // Dev/test only (callers check the environment); safe to run on every start,
 // and on databases seeded before this account was added.
 func EnsureDevSuperAdmin(db *sql.DB, email string) (bool, error) {
+	return EnsureSuperAdmin(db, email, DevPassword)
+}
+
+// EnsureSuperAdmin creates a SUPER_ADMIN account with password if email is unused.
+func EnsureSuperAdmin(db *sql.DB, email, password string) (bool, error) {
 	var n int
 	if err := db.QueryRow(`SELECT COUNT(*) FROM users WHERE email = ?`, email).Scan(&n); err != nil {
 		return false, err
@@ -198,7 +212,7 @@ func EnsureDevSuperAdmin(db *sql.DB, email string) (bool, error) {
 	if n > 0 {
 		return false, nil
 	}
-	hash, err := security.HashPassword(DevPassword)
+	hash, err := security.HashPassword(password)
 	if err != nil {
 		return false, err
 	}
