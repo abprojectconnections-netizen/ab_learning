@@ -1,108 +1,2093 @@
 openapi: 3.0.3
 info:
   title: AB LEARNING API
-  version: 0.2.0
+  version: 1.0.0
+  description: |
+    REST API behind the AB Learning app (Go + MySQL). Generated from the registered
+    routes and kept in sync by `go test ./api` (backend/api/openapi_test.go).
+
+    Access: `bearerAuth` is the access token from /auth/login. `x-roles` lists the roles
+    allowed; `x-permission` is the permission that role must also hold in
+    role_permissions (editable by the super admin; SUPER_ADMIN always passes).
+    Payments run in sandbox or Stripe test mode only.
 servers:
   - url: http://localhost:8080
+    description: Local (docker compose / scripts/dev-mysql.ps1)
+security: []
 paths:
-  /api/v1/auth/login:
-    post:
-      summary: Login with email and password
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [identifier, password]
-              properties:
-                identifier: { type: string, format: email }
-                password: { type: string, minLength: 1 }
+  /api/v1/health:
+    get:
+      tags: ["System"]
+      summary: "Health check (database ping)"
+      operationId: getHealth
       responses:
         '200':
-          description: Access/refresh tokens and user
-        '401':
-          description: Invalid credentials
-        '403':
-          description: Account inactive
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '503': { $ref: '#/components/responses/E503' }
+  /uploads/{path}:
+    parameters:
+      - { name: path, in: path, required: true, schema: { type: string } }
+    get:
+      tags: ["System"]
+      summary: "Serve an uploaded file (lesson videos need a signed URL)"
+      operationId: getUploadsByPath
+      description: "Static files from UPLOAD_DIR. Lesson videos are only served with a valid signature from the curriculum/lesson endpoints."
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+  /api/v1/auth/login:
+    post:
+      tags: ["Auth"]
+      summary: "Sign in with email and password"
+      operationId: postAuthLogin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type": "object", "properties": {"identifier": {"type": "string", "format": "email"}, "password": {"type": "string"}}, "required": ["identifier", "password"]}
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { $ref: '#/components/schemas/AuthTokens' } } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
   /api/v1/auth/register:
     post:
-      summary: Register a learner or instructor and create a session
+      tags: ["Auth"]
+      summary: "Register a learner or instructor and start a session"
+      operationId: postAuthRegister
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              required: [first_name, last_name, email, password]
-              properties:
-                first_name: { type: string, maxLength: 100 }
-                last_name: { type: string, maxLength: 100 }
-                email: { type: string, format: email }
-                phone: { type: string }
-                password: { type: string, minLength: 8 }
-                role:
-                  type: string
-                  enum: [LEARNER, INSTRUCTOR]
-                  default: LEARNER
+            schema: {"type": "object", "properties": {"first_name": {"type": "string"}, "last_name": {"type": "string"}, "email": {"type": "string", "format": "email"}, "phone": {"type": "string"}, "password": {"type": "string"}, "role": {"type": "string", "enum": ["LEARNER", "INSTRUCTOR"]}}, "required": ["first_name", "last_name", "email", "password"]}
       responses:
         '201':
-          description: Account created with access/refresh tokens
-        '409':
-          description: Email or phone already registered
-        '422':
-          description: Validation failed
-  /api/v1/auth/refresh:
+          description: Created
+          content: { application/json: { schema: { $ref: '#/components/schemas/AuthTokens' } } }
+        '400': { $ref: '#/components/responses/E400' }
+        '409': { $ref: '#/components/responses/E409' }
+        '422': { $ref: '#/components/responses/E422' }
+  /api/v1/auth/firebase:
     post:
-      summary: Exchange refresh token for a new token pair
+      tags: ["Auth"]
+      summary: "Exchange a Firebase ID token for an API session (AUTH_PROVIDER=firebase)"
+      operationId: postAuthFirebase
+      description: "Links an existing account only when the Firebase email is verified. 503 when FIREBASE_PROJECT_ID is not set."
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              required: [refresh_token]
-              properties:
-                refresh_token: { type: string }
+            schema: {"type": "object", "properties": {"id_token": {"type": "string"}, "first_name": {"type": "string"}, "last_name": {"type": "string"}}, "required": ["id_token"]}
       responses:
-        '200': { description: New token pair }
-        '401': { description: Invalid refresh token }
+        '200':
+          description: OK
+          content: { application/json: { schema: { $ref: '#/components/schemas/AuthTokens' } } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '409': { $ref: '#/components/responses/E409' }
+        '503': { $ref: '#/components/responses/E503' }
+  /api/v1/auth/refresh:
+    post:
+      tags: ["Auth"]
+      summary: "Rotate a refresh token (reuse revokes the whole family)"
+      operationId: postAuthRefresh
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type": "object", "properties": {"refresh_token": {"type": "string"}}, "required": ["refresh_token"]}
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { $ref: '#/components/schemas/AuthTokens' } } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+  /api/v1/auth/logout:
+    post:
+      tags: ["Auth"]
+      summary: "Revoke one refresh token"
+      operationId: postAuthLogout
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type": "object", "properties": {"refresh_token": {"type": "string"}}, "required": ["refresh_token"]}
+      responses:
+        '204':
+          description: No content
+        '400': { $ref: '#/components/responses/E400' }
+  /api/v1/auth/logout-all:
+    post:
+      tags: ["Auth"]
+      summary: "Revoke every session of the caller"
+      operationId: postAuthLogoutAll
+      security: [{ bearerAuth: [] }]
+      responses:
+        '204':
+          description: No content
+        '401': { $ref: '#/components/responses/E401' }
+  /api/v1/auth/password/forgot:
+    post:
+      tags: ["Auth"]
+      summary: "Request a password reset (always 202, no user enumeration)"
+      operationId: postAuthPasswordForgot
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type": "object", "properties": {"email": {"type": "string", "format": "email"}}, "required": ["email"]}
+      responses:
+        '202':
+          description: Accepted
+          content: { application/json: { schema: { type: object } } }
+        '400': { $ref: '#/components/responses/E400' }
+  /api/v1/auth/password/reset:
+    post:
+      tags: ["Auth"]
+      summary: "Set a new password with a reset token"
+      operationId: postAuthPasswordReset
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type": "object", "properties": {"token": {"type": "string"}, "new_password": {"type": "string"}}, "required": ["token", "new_password"]}
+      responses:
+        '204':
+          description: No content
+        '400': { $ref: '#/components/responses/E400' }
+        '422': { $ref: '#/components/responses/E422' }
+  /api/v1/me/password:
+    put:
+      tags: ["Auth"]
+      summary: "Change the caller's password"
+      operationId: putMePassword
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type": "object", "properties": {"current_password": {"type": "string"}, "new_password": {"type": "string"}}, "required": ["current_password", "new_password"]}
+      responses:
+        '204':
+          description: No content
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '422': { $ref: '#/components/responses/E422' }
   /api/v1/me:
     get:
-      summary: Get current user
+      tags: ["Profile"]
+      summary: "Current user profile"
+      operationId: getMe
       security: [{ bearerAuth: [] }]
       responses:
-        '200': { description: Current user }
-        '401': { description: Missing or invalid access token }
+        '200':
+          description: OK
+          content: { application/json: { schema: { $ref: '#/components/schemas/User' } } }
+        '401': { $ref: '#/components/responses/E401' }
     put:
-      summary: Update current user profile name
+      tags: ["Profile"]
+      summary: "Update the caller's profile"
+      operationId: putMe
       security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type": "object", "properties": {"first_name": {"type": "string"}, "last_name": {"type": "string"}, "bio": {"type": "string"}, "avatar_url": {"type": "string"}}, "required": ["first_name", "last_name"]}
       responses:
-        '200': { description: Updated user }
-  /api/v1/admin/instructors/pending:
-    get:
-      summary: List active instructors awaiting approval
-      security: [{ bearerAuth: [] }]
-      responses:
-        '200': { description: Pending instructor accounts }
-        '403': { description: Admin role required }
-  /api/v1/admin/instructors/{id}/approve:
+        '200':
+          description: OK
+          content: { application/json: { schema: { $ref: '#/components/schemas/User' } } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '422': { $ref: '#/components/responses/E422' }
+  /api/v1/me/avatar:
     post:
-      summary: Approve an instructor
+      tags: ["Profile"]
+      summary: "Upload a profile picture (image, max 5 MB)"
+      operationId: postMeAvatar
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { type: object, required: [image], properties: { image: { type: string, format: binary } } }
+      responses:
+        '201':
+          description: Created
+          content: { application/json: { schema: { type: object } } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '413': { $ref: '#/components/responses/E413' }
+        '415': { $ref: '#/components/responses/E415' }
+  /api/v1/me/instructor-application:
+    get:
+      tags: ["Profile"]
+      summary: "The caller's instructor application, if any"
+      operationId: getMeInstructorApplication
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '404': { $ref: '#/components/responses/E404' }
+    post:
+      tags: ["Profile"]
+      summary: "Apply to become an instructor (learners, once)"
+      operationId: postMeInstructorApplication
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type": "object", "properties": {"experience": {"type": "string", "minLength": 20, "maxLength": 2000}}, "required": ["experience"]}
+      responses:
+        '201':
+          description: Created
+          content: { application/json: { schema: { type: object } } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '409': { $ref: '#/components/responses/E409' }
+        '422': { $ref: '#/components/responses/E422' }
+  /api/v1/me/permissions:
+    get:
+      tags: ["Profile"]
+      summary: "The caller's role and permission codes"
+      operationId: getMePermissions
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { $ref: '#/components/schemas/MyPermissions' } } }
+        '401': { $ref: '#/components/responses/E401' }
+  /api/v1/home:
+    get:
+      tags: ["Catalog"]
+      summary: "Home page sections"
+      operationId: getHome
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '401': { $ref: '#/components/responses/E401' }
+  /api/v1/categories:
+    get:
+      tags: ["Catalog"]
+      summary: "Course categories"
+      operationId: getCategories
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+  /api/v1/courses:
+    get:
+      tags: ["Catalog"]
+      summary: "Published courses"
+      operationId: getCourses
+      parameters:
+        - { name: category, in: query, schema: { type: string } }
+        - { name: level, in: query, schema: { type: string } }
+        - { name: q, in: query, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer } }
+        - { name: limit, in: query, schema: { type: integer } }
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+  /api/v1/search:
+    get:
+      tags: ["Catalog"]
+      summary: "Search published courses"
+      operationId: getSearch
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer } }
+        - { name: limit, in: query, schema: { type: integer } }
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+  /api/v1/courses/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      tags: ["Catalog"]
+      summary: "A published course"
+      operationId: getCoursesById
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '404': { $ref: '#/components/responses/E404' }
+  /api/v1/courses/{id}/curriculum:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      tags: ["Catalog"]
+      summary: "Sections and lessons of a published course (video URLs only for enrolled users and previews)"
+      operationId: getCoursesByIdCurriculum
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '404': { $ref: '#/components/responses/E404' }
+  /api/v1/courses/{id}/reviews:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      tags: ["Reviews"]
+      summary: "Reviews of a course"
+      operationId: getCoursesByIdReviews
+      parameters:
+        - { name: page, in: query, schema: { type: integer } }
+        - { name: limit, in: query, schema: { type: integer } }
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '404': { $ref: '#/components/responses/E404' }
+  /api/v1/courses/{id}/reviews/me:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    put:
+      tags: ["Reviews"]
+      summary: "Create or replace the caller's review (enrolled learners)"
+      operationId: putCoursesByIdReviewsMe
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type": "object", "properties": {"rating": {"type": "integer", "minimum": 1, "maximum": 5}, "comment": {"type": "string"}}, "required": ["rating"]}
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '422': { $ref: '#/components/responses/E422' }
+    delete:
+      tags: ["Reviews"]
+      summary: "Delete the caller's review"
+      operationId: deleteCoursesByIdReviewsMe
+      security: [{ bearerAuth: [] }]
+      responses:
+        '204':
+          description: No content
+        '401': { $ref: '#/components/responses/E401' }
+        '404': { $ref: '#/components/responses/E404' }
+  /api/v1/me/courses:
+    get:
+      tags: ["Learning"]
+      summary: "The caller's enrolled courses"
+      operationId: getMeCourses
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '401': { $ref: '#/components/responses/E401' }
+  /api/v1/me/courses/{id}/progress:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      tags: ["Learning"]
+      summary: "Progress in one enrolled course"
+      operationId: getMeCoursesByIdProgress
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+  /api/v1/enrollments:
+    post:
+      tags: ["Learning"]
+      summary: "Enroll in a free course"
+      operationId: postEnrollments
+      description: "Returns 200 with the existing enrollment when already enrolled. Paid courses (402) are enrolled by a successful payment instead."
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type": "object", "properties": {"course_id": {"type": "integer"}}, "required": ["course_id"]}
+      responses:
+        '201':
+          description: Created
+          content: { application/json: { schema: { type: object } } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '402': { $ref: '#/components/responses/E402' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+  /api/v1/enrollments/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      tags: ["Learning"]
+      summary: "One of the caller's enrollments"
+      operationId: getEnrollmentsById
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '404': { $ref: '#/components/responses/E404' }
+  /api/v1/lessons/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      tags: ["Learning"]
+      summary: "A lesson the caller may watch (signed video URL)"
+      operationId: getLessonsById
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+    put:
+      tags: ["Instructor"]
+      summary: "Edit a lesson"
+      operationId: putLessonsById
+      security: [{ bearerAuth: [] }]
+      x-roles: [INSTRUCTOR]
+      x-permission: course.create
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LessonInput' }
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '409': { $ref: '#/components/responses/E409' }
+        '422': { $ref: '#/components/responses/E422' }
+    delete:
+      tags: ["Instructor"]
+      summary: "Delete a lesson"
+      operationId: deleteLessonsById
+      security: [{ bearerAuth: [] }]
+      x-roles: [INSTRUCTOR]
+      x-permission: course.create
+      responses:
+        '204':
+          description: No content
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '409': { $ref: '#/components/responses/E409' }
+  /api/v1/lessons/{id}/progress:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    post:
+      tags: ["Learning"]
+      summary: "Save watch progress for a lesson"
+      operationId: postLessonsByIdProgress
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type": "object", "properties": {"watched_seconds": {"type": "integer"}, "status": {"type": "string", "enum": ["in_progress", "completed"]}}, "required": ["watched_seconds"]}
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+  /api/v1/courses/{id}/quiz:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      tags: ["Quizzes"]
+      summary: "The quiz of a course (answers hidden)"
+      operationId: getCoursesByIdQuiz
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+  /api/v1/quizzes/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      tags: ["Quizzes"]
+      summary: "A quiz (answers hidden)"
+      operationId: getQuizzesById
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+  /api/v1/quizzes/{id}/submit:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    post:
+      tags: ["Quizzes"]
+      summary: "Submit answers; graded on the server"
+      operationId: postQuizzesByIdSubmit
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type": "object", "properties": {"answers": {"type": "object", "additionalProperties": {"type": "string"}}}}
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+  /api/v1/quizzes/{id}/attempts:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      tags: ["Quizzes"]
+      summary: "The caller's attempts at a quiz"
+      operationId: getQuizzesByIdAttempts
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '404': { $ref: '#/components/responses/E404' }
+  /api/v1/certificates:
+    get:
+      tags: ["Certificates"]
+      summary: "The caller's certificates"
+      operationId: getCertificates
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '401': { $ref: '#/components/responses/E401' }
+  /api/v1/certificates/{id}/download:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      tags: ["Certificates"]
+      summary: "Download a certificate as PDF"
+      operationId: getCertificatesByIdDownload
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: OK
+          content: { application/pdf: { schema: { type: string, format: binary } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+  /api/v1/certificate-verifications/{code}:
+    parameters:
+      - { name: code, in: path, required: true, schema: { type: string } }
+    get:
+      tags: ["Certificates"]
+      summary: "Verify a certificate by its public code"
+      operationId: getCertificateVerificationsByCode
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '404': { $ref: '#/components/responses/E404' }
+  /api/v1/notifications:
+    get:
+      tags: ["Notifications"]
+      summary: "The caller's notifications"
+      operationId: getNotifications
       security: [{ bearerAuth: [] }]
       parameters:
-        - in: path
-          name: id
-          required: true
-          schema: { type: integer, format: int64 }
+        - { name: unread, in: query, schema: { type: boolean } }
+        - { name: page, in: query, schema: { type: integer } }
+        - { name: limit, in: query, schema: { type: integer } }
       responses:
-        '200': { description: Instructor verified }
-        '404': { description: Instructor not found }
-        '409': { description: Instructor already verified }
-        '403': { description: Admin role required }
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '401': { $ref: '#/components/responses/E401' }
+  /api/v1/notifications/read-all:
+    post:
+      tags: ["Notifications"]
+      summary: "Mark every notification read"
+      operationId: postNotificationsReadAll
+      security: [{ bearerAuth: [] }]
+      responses:
+        '204':
+          description: No content
+        '401': { $ref: '#/components/responses/E401' }
+  /api/v1/notifications/{id}/read:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    post:
+      tags: ["Notifications"]
+      summary: "Mark one notification read"
+      operationId: postNotificationsByIdRead
+      security: [{ bearerAuth: [] }]
+      responses:
+        '204':
+          description: No content
+        '401': { $ref: '#/components/responses/E401' }
+        '404': { $ref: '#/components/responses/E404' }
+  /api/v1/me/learning-paths:
+    get:
+      tags: ["Learning"]
+      summary: "Learning paths assigned to the caller by their organization"
+      operationId: getMeLearningPaths
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '401': { $ref: '#/components/responses/E401' }
+  /api/v1/checkout:
+    post:
+      tags: ["Orders & payments"]
+      summary: "Create an order and a payment session (sandbox or Stripe test mode)"
+      operationId: postCheckout
+      description: "The same Idempotency-Key with the same body returns the original response; with a different body it is rejected. Live payments are impossible until explicitly authorized (PAYMENT_MODE must be sandbox)."
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, maxLength: 200 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type": "object", "properties": {"course_ids": {"type": "array", "items": {"type": "integer"}}, "method": {"type": "string"}, "return_url": {"type": "string"}}, "required": ["course_ids"]}
+      responses:
+        '201':
+          description: Created
+          content: { application/json: { schema: { type: object } } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '404': { $ref: '#/components/responses/E404' }
+        '409': { $ref: '#/components/responses/E409' }
+        '422': { $ref: '#/components/responses/E422' }
+        '502': { $ref: '#/components/responses/E502' }
+  /api/v1/orders:
+    get:
+      tags: ["Orders & payments"]
+      summary: "The caller's orders"
+      operationId: getOrders
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: status, in: query, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer } }
+        - { name: limit, in: query, schema: { type: integer } }
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '401': { $ref: '#/components/responses/E401' }
+  /api/v1/orders/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      tags: ["Orders & payments"]
+      summary: "One of the caller's orders"
+      operationId: getOrdersById
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '404': { $ref: '#/components/responses/E404' }
+  /api/v1/webhooks/payments:
+    post:
+      tags: ["Orders & payments"]
+      summary: "Payment provider webhook (signature-verified, idempotent per event id)"
+      operationId: postWebhooksPayments
+      description: "Signed with the Payment-Signature header (sandbox) or Stripe-Signature (Stripe test mode). Duplicate deliveries are ignored."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, description: Provider event payload }
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '400': { $ref: '#/components/responses/E400' }
+        '413': { $ref: '#/components/responses/E413' }
+  /api/v1/sandbox/orders/{id}/pay:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    post:
+      tags: ["Orders & payments"]
+      summary: "Finish a pending sandbox checkout (APP_ENV dev/test with PAYMENT_PROVIDER=sandbox only)"
+      operationId: postSandboxOrdersByIdPay
+      description: "Not registered in staging or production. Runs the same code path as a signed webhook."
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type": "object", "properties": {"result": {"type": "string", "enum": ["success", "failed"]}}, "required": ["result"]}
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '404': { $ref: '#/components/responses/E404' }
+        '409': { $ref: '#/components/responses/E409' }
+  /api/v1/instructor/dashboard:
+    get:
+      tags: ["Instructor"]
+      summary: "Instructor dashboard"
+      operationId: getInstructorDashboard
+      security: [{ bearerAuth: [] }]
+      x-roles: [INSTRUCTOR]
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+  /api/v1/instructor/revenue:
+    get:
+      tags: ["Instructor"]
+      summary: "Revenue by course"
+      operationId: getInstructorRevenue
+      security: [{ bearerAuth: [] }]
+      x-roles: [INSTRUCTOR]
+      x-permission: payout.read
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+  /api/v1/instructor/revenue/summary:
+    get:
+      tags: ["Instructor"]
+      summary: "Earnings, platform fee and available balance"
+      operationId: getInstructorRevenueSummary
+      security: [{ bearerAuth: [] }]
+      x-roles: [INSTRUCTOR]
+      x-permission: payout.read
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+  /api/v1/instructor/sales:
+    get:
+      tags: ["Instructor"]
+      summary: "Recent sales"
+      operationId: getInstructorSales
+      security: [{ bearerAuth: [] }]
+      x-roles: [INSTRUCTOR]
+      x-permission: payout.read
+      parameters:
+        - { name: limit, in: query, schema: { type: integer } }
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+  /api/v1/instructor/payouts:
+    post:
+      tags: ["Instructor"]
+      summary: "Request a payout of the available balance"
+      operationId: postInstructorPayouts
+      security: [{ bearerAuth: [] }]
+      x-roles: [INSTRUCTOR]
+      x-permission: payout.read
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type": "object", "properties": {"amount": {"type": "number"}}, "required": ["amount"]}
+      responses:
+        '201':
+          description: Created
+          content: { application/json: { schema: { type: object } } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '409': { $ref: '#/components/responses/E409' }
+        '422': { $ref: '#/components/responses/E422' }
+  /api/v1/instructor/courses:
+    get:
+      tags: ["Instructor"]
+      summary: "The caller's courses, drafts included"
+      operationId: getInstructorCourses
+      security: [{ bearerAuth: [] }]
+      x-roles: [INSTRUCTOR]
+      parameters:
+        - { name: status, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+    post:
+      tags: ["Instructor"]
+      summary: "Create a draft course"
+      operationId: postInstructorCourses
+      security: [{ bearerAuth: [] }]
+      x-roles: [INSTRUCTOR]
+      x-permission: course.create
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CourseInput' }
+      responses:
+        '201':
+          description: Created
+          content: { application/json: { schema: { type: object } } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '422': { $ref: '#/components/responses/E422' }
+  /api/v1/instructor/courses/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      tags: ["Instructor"]
+      summary: "One of the caller's courses with its curriculum"
+      operationId: getInstructorCoursesById
+      security: [{ bearerAuth: [] }]
+      x-roles: [INSTRUCTOR]
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+    put:
+      tags: ["Instructor"]
+      summary: "Edit a draft or rejected course"
+      operationId: putInstructorCoursesById
+      security: [{ bearerAuth: [] }]
+      x-roles: [INSTRUCTOR]
+      x-permission: course.create
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CourseInput' }
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '409': { $ref: '#/components/responses/E409' }
+        '422': { $ref: '#/components/responses/E422' }
+    delete:
+      tags: ["Instructor"]
+      summary: "Delete a draft course"
+      operationId: deleteInstructorCoursesById
+      security: [{ bearerAuth: [] }]
+      x-roles: [INSTRUCTOR]
+      x-permission: course.create
+      responses:
+        '204':
+          description: No content
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '409': { $ref: '#/components/responses/E409' }
+  /api/v1/instructor/courses/{id}/submit:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    post:
+      tags: ["Instructor"]
+      summary: "Submit a course for review"
+      operationId: postInstructorCoursesByIdSubmit
+      security: [{ bearerAuth: [] }]
+      x-roles: [INSTRUCTOR]
+      x-permission: course.submit
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '409': { $ref: '#/components/responses/E409' }
+        '422': { $ref: '#/components/responses/E422' }
+  /api/v1/instructor/courses/{id}/quiz:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      tags: ["Instructor"]
+      summary: "The course quiz with answers (owner)"
+      operationId: getInstructorCoursesByIdQuiz
+      security: [{ bearerAuth: [] }]
+      x-roles: [INSTRUCTOR]
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+    put:
+      tags: ["Instructor"]
+      summary: "Create or replace the course quiz"
+      operationId: putInstructorCoursesByIdQuiz
+      security: [{ bearerAuth: [] }]
+      x-roles: [INSTRUCTOR]
+      x-permission: course.create
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/QuizInput' }
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '409': { $ref: '#/components/responses/E409' }
+        '422': { $ref: '#/components/responses/E422' }
+  /api/v1/course-sections:
+    post:
+      tags: ["Instructor"]
+      summary: "Add a section to an editable course"
+      operationId: postCourseSections
+      security: [{ bearerAuth: [] }]
+      x-roles: [INSTRUCTOR]
+      x-permission: course.create
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type": "object", "properties": {"course_id": {"type": "integer"}, "title": {"type": "string"}, "sort_order": {"type": "integer"}}, "required": ["course_id", "title"]}
+      responses:
+        '201':
+          description: Created
+          content: { application/json: { schema: { type: object } } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '409': { $ref: '#/components/responses/E409' }
+        '422': { $ref: '#/components/responses/E422' }
+  /api/v1/course-sections/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    put:
+      tags: ["Instructor"]
+      summary: "Rename or reorder a section"
+      operationId: putCourseSectionsById
+      security: [{ bearerAuth: [] }]
+      x-roles: [INSTRUCTOR]
+      x-permission: course.create
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type": "object", "properties": {"course_id": {"type": "integer"}, "title": {"type": "string"}, "sort_order": {"type": "integer"}}, "required": ["title"]}
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '409': { $ref: '#/components/responses/E409' }
+        '422': { $ref: '#/components/responses/E422' }
+    delete:
+      tags: ["Instructor"]
+      summary: "Delete a section and its lessons"
+      operationId: deleteCourseSectionsById
+      security: [{ bearerAuth: [] }]
+      x-roles: [INSTRUCTOR]
+      x-permission: course.create
+      responses:
+        '204':
+          description: No content
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '409': { $ref: '#/components/responses/E409' }
+  /api/v1/lessons:
+    post:
+      tags: ["Instructor"]
+      summary: "Add a lesson to a section"
+      operationId: postLessons
+      security: [{ bearerAuth: [] }]
+      x-roles: [INSTRUCTOR]
+      x-permission: course.create
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LessonInput' }
+      responses:
+        '201':
+          description: Created
+          content: { application/json: { schema: { type: object } } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '409': { $ref: '#/components/responses/E409' }
+        '422': { $ref: '#/components/responses/E422' }
+  /api/v1/instructor/uploads/video:
+    post:
+      tags: ["Instructor"]
+      summary: "Upload a lesson video (max MAX_VIDEO_MB)"
+      operationId: postInstructorUploadsVideo
+      security: [{ bearerAuth: [] }]
+      x-roles: [INSTRUCTOR]
+      x-permission: course.create
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { type: object, required: [file], properties: { file: { type: string, format: binary } } }
+      responses:
+        '201':
+          description: Created
+          content: { application/json: { schema: { type: object } } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '413': { $ref: '#/components/responses/E413' }
+        '415': { $ref: '#/components/responses/E415' }
+  /api/v1/instructor/uploads/image:
+    post:
+      tags: ["Instructor"]
+      summary: "Upload a course image (max 5 MB)"
+      operationId: postInstructorUploadsImage
+      security: [{ bearerAuth: [] }]
+      x-roles: [INSTRUCTOR]
+      x-permission: course.create
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { type: object, required: [file], properties: { file: { type: string, format: binary } } }
+      responses:
+        '201':
+          description: Created
+          content: { application/json: { schema: { type: object } } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '413': { $ref: '#/components/responses/E413' }
+        '415': { $ref: '#/components/responses/E415' }
+  /api/v1/corporate/me:
+    get:
+      tags: ["Corporate"]
+      summary: "The caller's organization membership"
+      operationId: getCorporateMe
+      security: [{ bearerAuth: [] }]
+      x-roles: [CORP_ADMIN, CORP_MANAGER]
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+  /api/v1/corporate/dashboard:
+    get:
+      tags: ["Corporate"]
+      summary: "Organization dashboard"
+      operationId: getCorporateDashboard
+      security: [{ bearerAuth: [] }]
+      x-roles: [CORP_ADMIN, CORP_MANAGER]
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+  /api/v1/corporate/employees:
+    get:
+      tags: ["Corporate"]
+      summary: "Organization members"
+      operationId: getCorporateEmployees
+      security: [{ bearerAuth: [] }]
+      x-roles: [CORP_ADMIN, CORP_MANAGER]
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: department, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer } }
+        - { name: limit, in: query, schema: { type: integer } }
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+    post:
+      tags: ["Corporate"]
+      summary: "Add an existing user to the organization by email"
+      operationId: postCorporateEmployees
+      security: [{ bearerAuth: [] }]
+      x-roles: [CORP_ADMIN]
+      x-permission: org.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type": "object", "properties": {"email": {"type": "string", "format": "email"}, "department": {"type": "string"}, "role_in_org": {"type": "string"}}, "required": ["email"]}
+      responses:
+        '201':
+          description: Created
+          content: { application/json: { schema: { type: object } } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '409': { $ref: '#/components/responses/E409' }
+        '422': { $ref: '#/components/responses/E422' }
+  /api/v1/corporate/employees/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    put:
+      tags: ["Corporate"]
+      summary: "Change a member's department or status"
+      operationId: putCorporateEmployeesById
+      security: [{ bearerAuth: [] }]
+      x-roles: [CORP_ADMIN]
+      x-permission: org.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type": "object", "properties": {"department": {"type": "string"}, "status": {"type": "string", "enum": ["active", "suspended"]}}}
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '422': { $ref: '#/components/responses/E422' }
+  /api/v1/corporate/learning-paths:
+    get:
+      tags: ["Corporate"]
+      summary: "Organization learning paths"
+      operationId: getCorporateLearningPaths
+      security: [{ bearerAuth: [] }]
+      x-roles: [CORP_ADMIN, CORP_MANAGER]
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+    post:
+      tags: ["Corporate"]
+      summary: "Create a learning path"
+      operationId: postCorporateLearningPaths
+      security: [{ bearerAuth: [] }]
+      x-roles: [CORP_ADMIN]
+      x-permission: org.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type": "object", "properties": {"name": {"type": "string"}, "goal": {"type": "string"}, "deadline": {"type": "string", "format": "date"}, "course_ids": {"type": "array", "items": {"type": "integer"}}, "status": {"type": "string", "enum": ["draft", "active"]}}, "required": ["name"]}
+      responses:
+        '201':
+          description: Created
+          content: { application/json: { schema: { type: object } } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '422': { $ref: '#/components/responses/E422' }
+  /api/v1/corporate/learning-paths/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    put:
+      tags: ["Corporate"]
+      summary: "Change a path's status, or edit it when name is sent"
+      operationId: putCorporateLearningPathsById
+      security: [{ bearerAuth: [] }]
+      x-roles: [CORP_ADMIN]
+      x-permission: org.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type": "object", "properties": {"status": {"type": "string", "enum": ["draft", "active", "archived"]}, "name": {"type": "string"}, "goal": {"type": "string"}, "deadline": {"type": "string", "format": "date"}, "course_ids": {"type": "array", "items": {"type": "integer"}}}}
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '422': { $ref: '#/components/responses/E422' }
+  /api/v1/employer/dashboard:
+    get:
+      tags: ["Jobs"]
+      summary: "Employer dashboard"
+      operationId: getEmployerDashboard
+      security: [{ bearerAuth: [] }]
+      x-roles: [EMPLOYER]
+      x-permission: job.manage
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+  /api/v1/employer/top-applicants:
+    get:
+      tags: ["Jobs"]
+      summary: "Best-matching applicants"
+      operationId: getEmployerTopApplicants
+      security: [{ bearerAuth: [] }]
+      x-roles: [EMPLOYER]
+      x-permission: job.manage
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+  /api/v1/employer/jobs:
+    get:
+      tags: ["Jobs"]
+      summary: "The caller's job postings"
+      operationId: getEmployerJobs
+      security: [{ bearerAuth: [] }]
+      x-roles: [EMPLOYER]
+      x-permission: job.manage
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+    post:
+      tags: ["Jobs"]
+      summary: "Post a job"
+      operationId: postEmployerJobs
+      security: [{ bearerAuth: [] }]
+      x-roles: [EMPLOYER]
+      x-permission: job.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type": "object", "properties": {"title": {"type": "string"}, "description": {"type": "string"}, "location": {"type": "string"}}, "required": ["title"]}
+      responses:
+        '201':
+          description: Created
+          content: { application/json: { schema: { type: object } } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '422': { $ref: '#/components/responses/E422' }
+  /api/v1/employer/jobs/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    put:
+      tags: ["Jobs"]
+      summary: "Open/close a job, or edit it when title is sent"
+      operationId: putEmployerJobsById
+      security: [{ bearerAuth: [] }]
+      x-roles: [EMPLOYER]
+      x-permission: job.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type": "object", "properties": {"status": {"type": "string", "enum": ["open", "closed"]}, "title": {"type": "string"}, "location": {"type": "string"}, "description": {"type": "string"}}}
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '422': { $ref: '#/components/responses/E422' }
+  /api/v1/employer/applications:
+    get:
+      tags: ["Jobs"]
+      summary: "Applications to the caller's jobs"
+      operationId: getEmployerApplications
+      security: [{ bearerAuth: [] }]
+      x-roles: [EMPLOYER]
+      x-permission: job.manage
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+  /api/v1/employer/applications/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    put:
+      tags: ["Jobs"]
+      summary: "Move an application through the pipeline"
+      operationId: putEmployerApplicationsById
+      security: [{ bearerAuth: [] }]
+      x-roles: [EMPLOYER]
+      x-permission: job.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type": "object", "properties": {"status": {"type": "string", "enum": ["new", "screened", "interview", "offer", "rejected"]}}, "required": ["status"]}
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '422': { $ref: '#/components/responses/E422' }
+  /api/v1/jobs:
+    get:
+      tags: ["Jobs"]
+      summary: "Open jobs"
+      operationId: getJobs
+      parameters:
+        - { name: limit, in: query, schema: { type: integer } }
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+  /api/v1/jobs/{id}/apply:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    post:
+      tags: ["Jobs"]
+      summary: "Apply to an open job"
+      operationId: postJobsByIdApply
+      security: [{ bearerAuth: [] }]
+      responses:
+        '201':
+          description: Created
+          content: { application/json: { schema: { type: object } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '404': { $ref: '#/components/responses/E404' }
+        '409': { $ref: '#/components/responses/E409' }
+  /api/v1/me/job-applications:
+    get:
+      tags: ["Jobs"]
+      summary: "The caller's job applications"
+      operationId: getMeJobApplications
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '401': { $ref: '#/components/responses/E401' }
+  /api/v1/admin/dashboard:
+    get:
+      tags: ["Admin"]
+      summary: "Admin dashboard counters"
+      operationId: getAdminDashboard
+      security: [{ bearerAuth: [] }]
+      x-roles: [ADMIN, SUPER_ADMIN]
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+  /api/v1/admin/sales/today:
+    get:
+      tags: ["Admin"]
+      summary: "Today's sales count and total"
+      operationId: getAdminSalesToday
+      security: [{ bearerAuth: [] }]
+      x-roles: [ADMIN, SUPER_ADMIN]
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+  /api/v1/admin/instructors/pending:
+    get:
+      tags: ["Admin"]
+      summary: "Pending instructor applications"
+      operationId: getAdminInstructorsPending
+      security: [{ bearerAuth: [] }]
+      x-roles: [ADMIN, SUPER_ADMIN]
+      x-permission: instructor.approve
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+  /api/v1/admin/instructors/{id}/approve:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    post:
+      tags: ["Admin"]
+      summary: "Approve an application (grants INSTRUCTOR)"
+      operationId: postAdminInstructorsByIdApprove
+      security: [{ bearerAuth: [] }]
+      x-roles: [ADMIN, SUPER_ADMIN]
+      x-permission: instructor.approve
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '409': { $ref: '#/components/responses/E409' }
+  /api/v1/admin/courses/pending:
+    get:
+      tags: ["Admin"]
+      summary: "Courses awaiting review"
+      operationId: getAdminCoursesPending
+      security: [{ bearerAuth: [] }]
+      x-roles: [ADMIN, SUPER_ADMIN]
+      x-permission: course.approve
+      parameters:
+        - { name: status, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+  /api/v1/admin/courses/{id}/approve:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    post:
+      tags: ["Admin"]
+      summary: "Publish a submitted course"
+      operationId: postAdminCoursesByIdApprove
+      security: [{ bearerAuth: [] }]
+      x-roles: [ADMIN, SUPER_ADMIN]
+      x-permission: course.approve
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '409': { $ref: '#/components/responses/E409' }
+  /api/v1/admin/courses/{id}/reject:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    post:
+      tags: ["Admin"]
+      summary: "Send a course back with a reason"
+      operationId: postAdminCoursesByIdReject
+      security: [{ bearerAuth: [] }]
+      x-roles: [ADMIN, SUPER_ADMIN]
+      x-permission: course.approve
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type": "object", "properties": {"reason": {"type": "string"}}, "required": ["reason"]}
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '409': { $ref: '#/components/responses/E409' }
+        '422': { $ref: '#/components/responses/E422' }
+  /api/v1/admin/users:
+    get:
+      tags: ["Admin"]
+      summary: "Users"
+      operationId: getAdminUsers
+      security: [{ bearerAuth: [] }]
+      x-roles: [ADMIN, SUPER_ADMIN]
+      x-permission: user.read
+      parameters:
+        - { name: role, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string } }
+        - { name: q, in: query, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer } }
+        - { name: limit, in: query, schema: { type: integer } }
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+  /api/v1/admin/users/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      tags: ["Admin"]
+      summary: "One user"
+      operationId: getAdminUsersById
+      security: [{ bearerAuth: [] }]
+      x-roles: [ADMIN, SUPER_ADMIN]
+      x-permission: user.read
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+    put:
+      tags: ["Admin"]
+      summary: "Change a user's role or status (role changes: SUPER_ADMIN only)"
+      operationId: putAdminUsersById
+      security: [{ bearerAuth: [] }]
+      x-roles: [ADMIN, SUPER_ADMIN]
+      x-permission: user.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type": "object", "properties": {"role": {"type": "string"}, "status": {"type": "string", "enum": ["active", "suspended"]}}}
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '422': { $ref: '#/components/responses/E422' }
+  /api/v1/admin/users/{id}/suspend:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    post:
+      tags: ["Admin"]
+      summary: "Suspend a user and revoke their sessions"
+      operationId: postAdminUsersByIdSuspend
+      security: [{ bearerAuth: [] }]
+      x-roles: [ADMIN, SUPER_ADMIN]
+      x-permission: user.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type": "object", "properties": {"reason": {"type": "string"}}}
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+  /api/v1/admin/users/{id}/firebase-unlink:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    post:
+      tags: ["Admin"]
+      summary: "Unlink a user from their Firebase account"
+      operationId: postAdminUsersByIdFirebaseUnlink
+      security: [{ bearerAuth: [] }]
+      x-roles: [ADMIN, SUPER_ADMIN]
+      x-permission: user.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type": "object", "properties": {"reason": {"type": "string"}}, "required": ["reason"]}
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '422': { $ref: '#/components/responses/E422' }
+  /api/v1/admin/payments:
+    get:
+      tags: ["Admin"]
+      summary: "Payments with refunded amounts"
+      operationId: getAdminPayments
+      security: [{ bearerAuth: [] }]
+      x-roles: [ADMIN, SUPER_ADMIN]
+      x-permission: payment.read
+      parameters:
+        - { name: status, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+  /api/v1/admin/payments/reconciliation:
+    get:
+      tags: ["Admin"]
+      summary: "Orders, payments and provider events that disagree"
+      operationId: getAdminPaymentsReconciliation
+      security: [{ bearerAuth: [] }]
+      x-roles: [ADMIN, SUPER_ADMIN]
+      x-permission: payment.read
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+  /api/v1/admin/payments/{id}/refund:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    post:
+      tags: ["Admin"]
+      summary: "Refund all or part of a payment (sandbox / Stripe test mode)"
+      operationId: postAdminPaymentsByIdRefund
+      description: "amount omitted refunds everything still refundable. Audited."
+      security: [{ bearerAuth: [] }]
+      x-roles: [ADMIN, SUPER_ADMIN]
+      x-permission: payment.refund
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type": "object", "properties": {"amount": {"type": "number"}, "reason": {"type": "string"}}, "required": ["reason"]}
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '409': { $ref: '#/components/responses/E409' }
+        '422': { $ref: '#/components/responses/E422' }
+        '502': { $ref: '#/components/responses/E502' }
+  /api/v1/admin/audit-logs:
+    get:
+      tags: ["Admin"]
+      summary: "Audit log, newest first"
+      operationId: getAdminAuditLogs
+      security: [{ bearerAuth: [] }]
+      x-roles: [ADMIN, SUPER_ADMIN]
+      x-permission: audit.read
+      parameters:
+        - { name: action, in: query, schema: { type: string } }
+        - { name: actor_id, in: query, schema: { type: integer } }
+        - { name: page, in: query, schema: { type: integer } }
+        - { name: limit, in: query, schema: { type: integer } }
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+  /api/v1/admin/payouts:
+    get:
+      tags: ["Admin"]
+      summary: "Instructor payout requests"
+      operationId: getAdminPayouts
+      security: [{ bearerAuth: [] }]
+      x-roles: [ADMIN, SUPER_ADMIN]
+      x-permission: payout.manage
+      parameters:
+        - { name: status, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer } }
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+  /api/v1/admin/payouts/{id}/paid:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    post:
+      tags: ["Admin"]
+      summary: "Record that a payout was transferred"
+      operationId: postAdminPayoutsByIdPaid
+      security: [{ bearerAuth: [] }]
+      x-roles: [ADMIN, SUPER_ADMIN]
+      x-permission: payout.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type": "object", "properties": {"reference": {"type": "string"}}, "required": ["reference"]}
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '409': { $ref: '#/components/responses/E409' }
+        '422': { $ref: '#/components/responses/E422' }
+  /api/v1/admin/categories:
+    get:
+      tags: ["Admin"]
+      summary: "Categories with course counts"
+      operationId: getAdminCategories
+      security: [{ bearerAuth: [] }]
+      x-roles: [ADMIN, SUPER_ADMIN]
+      x-permission: category.manage
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { $ref: '#/components/schemas/CategoryList' } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+    post:
+      tags: ["Admin"]
+      summary: "Create a category (empty slug is derived from name_en)"
+      operationId: postAdminCategories
+      security: [{ bearerAuth: [] }]
+      x-roles: [ADMIN, SUPER_ADMIN]
+      x-permission: category.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CategoryInput' }
+      responses:
+        '201':
+          description: Created
+          content: { application/json: { schema: { $ref: '#/components/schemas/Category' } } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '409': { $ref: '#/components/responses/E409' }
+        '422': { $ref: '#/components/responses/E422' }
+  /api/v1/admin/categories/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    put:
+      tags: ["Admin"]
+      summary: "Edit a category"
+      operationId: putAdminCategoriesById
+      security: [{ bearerAuth: [] }]
+      x-roles: [ADMIN, SUPER_ADMIN]
+      x-permission: category.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CategoryInput' }
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { $ref: '#/components/schemas/Category' } } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '409': { $ref: '#/components/responses/E409' }
+        '422': { $ref: '#/components/responses/E422' }
+    delete:
+      tags: ["Admin"]
+      summary: "Delete an unused category (409 while courses use it)"
+      operationId: deleteAdminCategoriesById
+      security: [{ bearerAuth: [] }]
+      x-roles: [ADMIN, SUPER_ADMIN]
+      x-permission: category.manage
+      responses:
+        '204':
+          description: No content
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '409': { $ref: '#/components/responses/E409' }
+  /api/v1/admin/reviews:
+    get:
+      tags: ["Admin"]
+      summary: "Newest reviews for moderation"
+      operationId: getAdminReviews
+      security: [{ bearerAuth: [] }]
+      x-roles: [ADMIN, SUPER_ADMIN]
+      x-permission: review.moderate
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: max_rating, in: query, schema: { type: integer } }
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+  /api/v1/admin/reviews/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    delete:
+      tags: ["Admin"]
+      summary: "Remove a review and recompute the course rating"
+      operationId: deleteAdminReviewsById
+      security: [{ bearerAuth: [] }]
+      x-roles: [ADMIN, SUPER_ADMIN]
+      x-permission: review.moderate
+      responses:
+        '204':
+          description: No content
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+  /api/v1/admin/settings:
+    get:
+      tags: ["Admin"]
+      summary: "System settings and where each value comes from"
+      operationId: getAdminSettings
+      security: [{ bearerAuth: [] }]
+      x-roles: [ADMIN, SUPER_ADMIN]
+      x-permission: settings.manage
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { $ref: '#/components/schemas/SettingList' } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+  /api/v1/admin/settings/{key}:
+    parameters:
+      - { name: key, in: path, required: true, schema: { type: string } }
+    put:
+      tags: ["Admin"]
+      summary: "Change an editable numeric setting"
+      operationId: putAdminSettingsByKey
+      description: "Only platform.fee_percent (0-90) and payouts.min_amount (0-1,000,000). payments.mode and payments.currency are locked (409); env/code values are read-only (409). Audited."
+      security: [{ bearerAuth: [] }]
+      x-roles: [ADMIN, SUPER_ADMIN]
+      x-permission: settings.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type": "object", "properties": {"value": {"type": "number"}}, "required": ["value"]}
+      responses:
+        '204':
+          description: No content
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '409': { $ref: '#/components/responses/E409' }
+        '422': { $ref: '#/components/responses/E422' }
+  /api/v1/admin/roles:
+    get:
+      tags: ["Admin"]
+      summary: "Roles, their permissions and user counts"
+      operationId: getAdminRoles
+      security: [{ bearerAuth: [] }]
+      x-roles: [ADMIN, SUPER_ADMIN]
+      x-permission: role.manage
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { $ref: '#/components/schemas/RolesView' } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+  /api/v1/admin/roles/{code}/permissions:
+    parameters:
+      - { name: code, in: path, required: true, schema: { type: string } }
+    put:
+      tags: ["Admin"]
+      summary: "Replace a role's permissions"
+      operationId: putAdminRolesByCodePermissions
+      description: "SUPER_ADMIN cannot be edited (409); role.manage cannot be granted (422). Added/removed codes are audited."
+      security: [{ bearerAuth: [] }]
+      x-roles: [ADMIN, SUPER_ADMIN]
+      x-permission: role.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type": "object", "properties": {"permissions": {"type": "array", "items": {"type": "string"}}}, "required": ["permissions"]}
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { $ref: '#/components/schemas/MyPermissions' } } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '409': { $ref: '#/components/responses/E409' }
+        '422': { $ref: '#/components/responses/E422' }
 components:
   securitySchemes:
-    bearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  responses:
+    E400: { description: "Malformed request", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    E401: { description: "Missing, invalid or expired token", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    E402: { description: "Payment required", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    E403: { description: "Role or permission not allowed", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    E404: { description: "Not found", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    E409: { description: "Conflict with the current state", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    E413: { description: "Too large", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    E415: { description: "Unsupported media type", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    E422: { description: "Validation failed", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    E502: { description: "Payment provider error", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    E503: { description: "Unavailable", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  schemas:
+    Error:
+      description: Most packages return {"error":"..."}; home, learning, quiz, certificate and employer return {"code","message"}.
+      type: object
+      properties:
+        error: { type: string }
+        code: { type: string, example: VALIDATION_ERROR }
+        message: { type: string }
+    User:
+      type: object
+      properties:
+        id: { type: integer }
+        email: { type: string, format: email }
+        role: { type: string, enum: [GUEST, LEARNER, INSTRUCTOR, CORP_ADMIN, CORP_MANAGER, EMPLOYER, ADMIN, SUPER_ADMIN] }
+        first_name: { type: string }
+        last_name: { type: string }
+        avatar_url: { type: string, nullable: true }
+        bio: { type: string }
+        instructor_verified: { type: boolean }
+    AuthTokens:
+      type: object
+      properties:
+        access_token: { type: string, description: "JWT, valid 15 minutes" }
+        refresh_token: { type: string, description: "Opaque, valid 30 days, rotated on use" }
+        user: { $ref: '#/components/schemas/User' }
+    MyPermissions:
+      type: object
+      properties:
+        role: { type: string }
+        permissions: { type: array, items: { type: string } }
+    CourseInput:
+      type: object
+      required: [title, category_id]
+      properties:
+        title: { type: string }
+        description: { type: string }
+        category_id: { type: integer }
+        level: { type: string, enum: [beginner, intermediate, advanced] }
+        language: { type: string, example: th }
+        thumbnail_url: { type: string }
+        price: { type: number, minimum: 0 }
+        discount_price: { type: number, nullable: true }
+    LessonInput:
+      type: object
+      required: [section_id, title]
+      properties:
+        section_id: { type: integer }
+        title: { type: string }
+        type: { type: string, example: video }
+        video_url: { type: string, description: "Path returned by /instructor/uploads/video" }
+        duration_seconds: { type: integer }
+        is_preview: { type: boolean }
+        sort_order: { type: integer }
+    QuizInput:
+      type: object
+      required: [title, questions]
+      properties:
+        lesson_id: { type: integer, nullable: true }
+        title: { type: string }
+        pass_score_pct: { type: number, minimum: 0, maximum: 100 }
+        questions:
+          type: array
+          items:
+            type: object
+            required: [question, options, correct_index]
+            properties:
+              question: { type: string }
+              options: { type: array, items: { type: string } }
+              correct_index: { type: integer, minimum: 0 }
+    CategoryInput:
+      type: object
+      required: [name_th, name_en]
+      properties:
+        name_th: { type: string, maxLength: 100 }
+        name_en: { type: string, maxLength: 100 }
+        slug: { type: string, maxLength: 120, pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$' }
+    Category:
+      type: object
+      properties:
+        id: { type: integer }
+        name_th: { type: string }
+        name_en: { type: string }
+        slug: { type: string }
+        course_count: { type: integer }
+    CategoryList:
+      type: array
+      items: { $ref: '#/components/schemas/Category' }
+    Setting:
+      type: object
+      properties:
+        key: { type: string }
+        value: { description: JSON value (number or string) }
+        description: { type: string }
+        editable: { type: boolean }
+        managed_by: { type: string, description: "'' (editable), locked, env:NAME or code" }
+        note: { type: string }
+        min: { type: number }
+        max: { type: number }
+        updated_at: { type: string, format: date-time }
+        updated_by: { type: string }
+    SettingList:
+      type: array
+      items: { $ref: '#/components/schemas/Setting' }
+    RolesView:
+      type: object
+      properties:
+        roles:
+          type: array
+          items:
+            type: object
+            properties:
+              code: { type: string }
+              name_th: { type: string }
+              name_en: { type: string }
+              user_count: { type: integer }
+              permissions: { type: array, items: { type: string } }
+              locked: { type: boolean }
+        permissions:
+          type: array
+          items:
+            type: object
+            properties:
+              code: { type: string }
+              description: { type: string }
+        non_grantable: { type: array, items: { type: string } }

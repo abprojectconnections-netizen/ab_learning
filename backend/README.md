@@ -32,6 +32,17 @@ accounts; they all use the password `Password123!`:
 These accounts are for local development only. The API refuses `SEED_DEV` in
 staging and production.
 
+## API reference
+
+`api/openapi.yaml` (OpenAPI 3.0) documents every route: request bodies,
+query parameters, status codes, and for protected routes the allowed roles
+(`x-roles`) and the permission they need (`x-permission`). Open it in any
+OpenAPI viewer (e.g. the Swagger Editor or the VS Code OpenAPI extension).
+
+`go test ./api` fails when a route is added or removed without updating the
+spec, or when the spec names a permission no route checks; CI also validates
+the file with `openapi-spec-validator`.
+
 ## Local-only helpers (APP_ENV dev/test)
 
 - `POST /api/v1/sandbox/orders/{id}/pay` `{"result":"success"|"failed"}`:
