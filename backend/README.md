@@ -56,6 +56,35 @@ staging and production.
   and `PUT /api/v1/corporate/learning-paths/{id}` also accepts
   `{"name","goal","deadline","course_ids"}`; sending only `status` works as before.
 
+## Roles, permissions and settings
+
+Routes check the caller's role **and** a permission from `role_permissions`
+(`middleware.Guard.RequirePermission`), so the super admin can revoke an
+action per role and it takes effect on the next request. SUPER_ADMIN always
+passes the permission check.
+
+| Permission | Routes |
+|---|---|
+| `course.create` / `course.submit` | instructor course, curriculum, quiz and upload writes / submit for review |
+| `payout.read` | instructor revenue, sales, payout requests |
+| `org.manage` | corporate employee and learning-path writes |
+| `job.manage` | employer dashboard, jobs, applications |
+| `instructor.approve`, `course.approve`, `user.read`, `user.manage` | admin approvals and users |
+| `payment.read`, `payment.refund`, `payout.manage`, `category.manage`, `review.moderate`, `audit.read` | admin tabs |
+| `settings.manage`, `role.manage` | the two endpoints below (SUPER_ADMIN by default) |
+
+- `GET /api/v1/admin/roles` lists roles, their permissions and user counts;
+  `PUT /api/v1/admin/roles/{code}/permissions` `{"permissions":[...]}`
+  replaces a role's permissions and audits what was added/removed. The
+  SUPER_ADMIN role cannot be edited (409) and `role.manage` cannot be granted
+  (422), so nobody can escalate their own access.
+- `GET /api/v1/admin/settings` lists `app_settings` with where each value comes
+  from (`managed_by`: editable, `locked`, `env:NAME` or `code`).
+  `PUT /api/v1/admin/settings/{key}` `{"value": <number>}` changes only the
+  keys the API reads at runtime (`platform.fee_percent` 0-90,
+  `payouts.min_amount`); `payments.mode` and `payments.currency` are locked.
+- `GET /api/v1/me/permissions` returns the caller's role and permission codes.
+
 ## Sign in with Firebase (optional)
 
 With `FIREBASE_PROJECT_ID` set, the app can sign in with Firebase

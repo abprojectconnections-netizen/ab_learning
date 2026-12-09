@@ -1,6 +1,8 @@
 package middleware
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -105,5 +107,45 @@ func TestCommonRecoversFromPanic(t *testing.T) {
 	}
 	if strings.Contains(rec.Body.String(), "boom") {
 		t.Fatal("panic details must not leak to the client")
+	}
+}
+
+type fakePerms map[string]bool
+
+func (f fakePerms) RoleHasPermission(_ context.Context, role, perm string) (bool, error) {
+	if role == "BROKEN" {
+		return false, errors.New("db down")
+	}
+	return f[role+"/"+perm], nil
+}
+
+func TestRequirePermission(t *testing.T) {
+	ok := func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) }
+	g := Guard{Secret: secret, Perms: fakePerms{"ADMIN/payment.refund": true}}
+	h := g.RequirePermission("payment.refund", ok, RoleAdmin, RoleSuperAdmin, "BROKEN")
+	cases := []struct {
+		name, role string
+		want       int
+	}{
+		{"granted", RoleAdmin, 200},
+		{"super admin bypasses the table", RoleSuperAdmin, 200},
+		{"role not allowed", RoleLearner, 403},
+		{"checker error", "BROKEN", 500},
+	}
+	for _, c := range cases {
+		if got := serve(t, h, token(t, c.role, "access", time.Minute)).Code; got != c.want {
+			t.Errorf("%s: status %d, want %d", c.name, got, c.want)
+		}
+	}
+	revoked := Guard{Secret: secret, Perms: fakePerms{}}.RequirePermission("payment.refund", ok, RoleAdmin)
+	if got := serve(t, revoked, token(t, RoleAdmin, "access", time.Minute)).Code; got != 403 {
+		t.Errorf("revoked: status %d, want 403", got)
+	}
+	noChecker := Guard{Secret: secret}.RequirePermission("payment.refund", ok, RoleAdmin)
+	if got := serve(t, noChecker, token(t, RoleAdmin, "access", time.Minute)).Code; got != 200 {
+		t.Errorf("no checker: status %d, want 200", got)
+	}
+	if got := serve(t, h, "").Code; got != 401 {
+		t.Errorf("anonymous: status %d, want 401", got)
 	}
 }

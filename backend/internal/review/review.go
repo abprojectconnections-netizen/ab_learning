@@ -283,7 +283,7 @@ func Register(mux *http.ServeMux, guard middleware.Guard, repo *Repository) {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}))
-	mux.Handle("GET /api/v1/admin/reviews", guard.Require(func(w http.ResponseWriter, r *http.Request) {
+	mux.Handle("GET /api/v1/admin/reviews", guard.RequirePermission("review.moderate", func(w http.ResponseWriter, r *http.Request) {
 		maxRating, _ := strconv.Atoi(r.URL.Query().Get("max_rating"))
 		out, err := repo.Recent(r.URL.Query().Get("q"), maxRating, 200)
 		if err != nil {
@@ -292,7 +292,7 @@ func Register(mux *http.ServeMux, guard middleware.Guard, repo *Repository) {
 		}
 		httpx.JSON(w, http.StatusOK, out)
 	}, middleware.RoleAdmin, middleware.RoleSuperAdmin))
-	mux.Handle("DELETE /api/v1/admin/reviews/{id}", guard.Require(func(w http.ResponseWriter, r *http.Request) {
+	mux.Handle("DELETE /api/v1/admin/reviews/{id}", guard.RequirePermission("review.moderate", func(w http.ResponseWriter, r *http.Request) {
 		p, _ := middleware.PrincipalFrom(r.Context())
 		id, ok := httpx.PathID(r, "id")
 		if !ok {

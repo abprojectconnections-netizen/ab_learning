@@ -11,7 +11,8 @@ import (
 func Register(mux *http.ServeMux, guard middleware.Guard, db *sql.DB) {
 	h := NewHandler(NewService(NewRepository(db)))
 	h.RegisterRoutes(mux, func(next http.Handler) http.Handler {
-		return guard.Require(next.ServeHTTP, middleware.RoleEmployer)
+		// job.manage can be revoked per role by the super admin.
+		return guard.RequirePermission("job.manage", next.ServeHTTP, middleware.RoleEmployer)
 	})
 	h.RegisterJobBoard(mux, func(next http.Handler) http.Handler {
 		return guard.Require(next.ServeHTTP)

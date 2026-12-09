@@ -347,6 +347,19 @@ abstract class AdminRepository {
 
   /// Deletes an unused category (the server refuses while courses use it).
   Future<void> deleteCategory(String id);
+
+  /// Roles and their permissions (super admin; role.manage).
+  Future<RolesOverview> roles();
+
+  /// Replaces the permissions of [roleCode] (e.g. ADMIN). The server refuses
+  /// the super admin role and role.manage.
+  Future<void> setRolePermissions(String roleCode, List<String> permissions);
+
+  /// System settings (super admin; settings.manage).
+  Future<List<AppSetting>> settings();
+
+  /// Changes a numeric setting; the server checks its range.
+  Future<void> updateSetting(String key, num value);
 }
 
 class FirebaseAdminRepository implements AdminRepository {
@@ -520,7 +533,7 @@ class FirebaseAdminRepository implements AdminRepository {
   bool get supportsCatalog => false;
 
   static Never _goApiOnly() =>
-      throw UnsupportedError('Payments, reviews and categories are managed through the Go API.');
+      throw UnsupportedError('Payments, reviews, categories, roles and settings are managed through the Go API.');
 
   @override
   Future<List<AdminPayment>> payments({String status = ''}) async => _goApiOnly();
@@ -543,4 +556,16 @@ class FirebaseAdminRepository implements AdminRepository {
 
   @override
   Future<void> deleteCategory(String id) async => _goApiOnly();
+
+  @override
+  Future<RolesOverview> roles() async => _goApiOnly();
+
+  @override
+  Future<void> setRolePermissions(String roleCode, List<String> permissions) async => _goApiOnly();
+
+  @override
+  Future<List<AppSetting>> settings() async => _goApiOnly();
+
+  @override
+  Future<void> updateSetting(String key, num value) async => _goApiOnly();
 }

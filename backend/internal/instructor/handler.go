@@ -16,30 +16,37 @@ type Handler struct {
 func Register(mux *http.ServeMux, guard middleware.Guard, svc *Service, up Uploader) {
 	h := &Handler{svc: svc, uploader: up}
 	inst := func(fn http.HandlerFunc) http.Handler { return guard.Require(fn, middleware.RoleInstructor) }
+	// Permission-checked routes (role_permissions, editable by the super admin).
+	build := func(fn http.HandlerFunc) http.Handler {
+		return guard.RequirePermission("course.create", fn, middleware.RoleInstructor)
+	}
+	earn := func(fn http.HandlerFunc) http.Handler {
+		return guard.RequirePermission("payout.read", fn, middleware.RoleInstructor)
+	}
 
 	mux.Handle("GET /api/v1/instructor/dashboard", inst(h.dashboard))
-	mux.Handle("GET /api/v1/instructor/revenue", inst(h.revenue))
-	mux.Handle("GET /api/v1/instructor/revenue/summary", inst(h.revenueSummary))
-	mux.Handle("GET /api/v1/instructor/sales", inst(h.sales))
-	mux.Handle("POST /api/v1/instructor/payouts", inst(h.requestPayout))
+	mux.Handle("GET /api/v1/instructor/revenue", earn(h.revenue))
+	mux.Handle("GET /api/v1/instructor/revenue/summary", earn(h.revenueSummary))
+	mux.Handle("GET /api/v1/instructor/sales", earn(h.sales))
+	mux.Handle("POST /api/v1/instructor/payouts", earn(h.requestPayout))
 	mux.Handle("GET /api/v1/instructor/courses", inst(h.listCourses))
-	mux.Handle("POST /api/v1/instructor/courses", inst(h.createCourse))
+	mux.Handle("POST /api/v1/instructor/courses", build(h.createCourse))
 	mux.Handle("GET /api/v1/instructor/courses/{id}", inst(h.getCourse))
-	mux.Handle("PUT /api/v1/instructor/courses/{id}", inst(h.updateCourse))
-	mux.Handle("DELETE /api/v1/instructor/courses/{id}", inst(h.deleteCourse))
-	mux.Handle("POST /api/v1/instructor/courses/{id}/submit", inst(h.submit))
+	mux.Handle("PUT /api/v1/instructor/courses/{id}", build(h.updateCourse))
+	mux.Handle("DELETE /api/v1/instructor/courses/{id}", build(h.deleteCourse))
+	mux.Handle("POST /api/v1/instructor/courses/{id}/submit", guard.RequirePermission("course.submit", h.submit, middleware.RoleInstructor))
 	mux.Handle("GET /api/v1/instructor/courses/{id}/quiz", inst(h.getQuiz))
-	mux.Handle("PUT /api/v1/instructor/courses/{id}/quiz", inst(h.saveQuiz))
+	mux.Handle("PUT /api/v1/instructor/courses/{id}/quiz", build(h.saveQuiz))
 
-	mux.Handle("POST /api/v1/course-sections", inst(h.createSection))
-	mux.Handle("PUT /api/v1/course-sections/{id}", inst(h.updateSection))
-	mux.Handle("DELETE /api/v1/course-sections/{id}", inst(h.deleteSection))
-	mux.Handle("POST /api/v1/lessons", inst(h.createLesson))
-	mux.Handle("PUT /api/v1/lessons/{id}", inst(h.updateLesson))
-	mux.Handle("DELETE /api/v1/lessons/{id}", inst(h.deleteLesson))
+	mux.Handle("POST /api/v1/course-sections", build(h.createSection))
+	mux.Handle("PUT /api/v1/course-sections/{id}", build(h.updateSection))
+	mux.Handle("DELETE /api/v1/course-sections/{id}", build(h.deleteSection))
+	mux.Handle("POST /api/v1/lessons", build(h.createLesson))
+	mux.Handle("PUT /api/v1/lessons/{id}", build(h.updateLesson))
+	mux.Handle("DELETE /api/v1/lessons/{id}", build(h.deleteLesson))
 
-	mux.Handle("POST /api/v1/instructor/uploads/video", inst(func(w http.ResponseWriter, r *http.Request) { h.upload(w, r, "video") }))
-	mux.Handle("POST /api/v1/instructor/uploads/image", inst(func(w http.ResponseWriter, r *http.Request) { h.upload(w, r, "image") }))
+	mux.Handle("POST /api/v1/instructor/uploads/video", build(func(w http.ResponseWriter, r *http.Request) { h.upload(w, r, "video") }))
+	mux.Handle("POST /api/v1/instructor/uploads/image", build(func(w http.ResponseWriter, r *http.Request) { h.upload(w, r, "image") }))
 }
 
 func uid(r *http.Request) int64 {

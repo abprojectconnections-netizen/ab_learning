@@ -258,4 +258,58 @@ class RestAdminRepository implements AdminRepository {
   Future<void> deleteCategory(String id) async {
     await _api.delete('/api/v1/admin/categories/${_id(id)}');
   }
+
+  // ---- roles & permissions, settings ---------------------------------------
+
+  @override
+  Future<RolesOverview> roles() async {
+    final d = jsonDecode((await _api.get('/api/v1/admin/roles')).body) as Map<String, dynamic>;
+    List<Map<String, dynamic>> maps(Object? v) => v is List ? v.whereType<Map<String, dynamic>>().toList() : const [];
+    List<String> strings(Object? v) => v is List ? v.map((e) => '$e').toList() : const [];
+    return RolesOverview(
+      roles: maps(d['roles'])
+          .map((r) => AdminRole(
+                code: '${r['code']}',
+                nameTh: '${r['name_th'] ?? ''}',
+                nameEn: '${r['name_en'] ?? ''}',
+                userCount: (r['user_count'] as num?)?.toInt() ?? 0,
+                permissions: strings(r['permissions']),
+                locked: r['locked'] == true,
+              ))
+          .toList(),
+      permissions: maps(d['permissions'])
+          .map((p) => AdminPermission(code: '${p['code']}', description: '${p['description'] ?? ''}'))
+          .toList(),
+      nonGrantable: strings(d['non_grantable']).toSet(),
+    );
+  }
+
+  @override
+  Future<void> setRolePermissions(String roleCode, List<String> permissions) async {
+    await _api.put('/api/v1/admin/roles/${Uri.encodeComponent(roleCode)}/permissions',
+        body: {'permissions': permissions});
+  }
+
+  @override
+  Future<List<AppSetting>> settings() async {
+    double? opt(Object? v) => v is num ? v.toDouble() : null;
+    return _list((await _api.get('/api/v1/admin/settings')).body)
+        .map((s) => AppSetting(
+              key: '${s['key']}',
+              value: s['value'],
+              description: '${s['description'] ?? ''}',
+              editable: s['editable'] == true,
+              managedBy: '${s['managed_by'] ?? ''}',
+              note: '${s['note'] ?? ''}',
+              min: opt(s['min']),
+              max: opt(s['max']),
+              updatedBy: '${s['updated_by'] ?? ''}',
+            ))
+        .toList();
+  }
+
+  @override
+  Future<void> updateSetting(String key, num value) async {
+    await _api.put('/api/v1/admin/settings/${Uri.encodeComponent(key)}', body: {'value': value});
+  }
 }

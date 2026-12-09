@@ -23,6 +23,7 @@ type adminFlow struct {
 	t    *testing.T
 	mux  *http.ServeMux
 	mock sqlmock.Sqlmock
+	svc  *Service
 }
 
 func newAdminFlow(t *testing.T) *adminFlow {
@@ -38,8 +39,9 @@ func newAdminFlow(t *testing.T) *adminFlow {
 		db.Close()
 	})
 	mux := http.NewServeMux()
-	Register(mux, middleware.Guard{Secret: adminSecret}, NewService(NewRepository(db)))
-	return &adminFlow{t: t, mux: mux, mock: mock}
+	svc := NewService(NewRepository(db))
+	Register(mux, middleware.Guard{Secret: adminSecret}, svc)
+	return &adminFlow{t: t, mux: mux, mock: mock, svc: svc}
 }
 
 func (f *adminFlow) as(role, method, path, body string) *httptest.ResponseRecorder {

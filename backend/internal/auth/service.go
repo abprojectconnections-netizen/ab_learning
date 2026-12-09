@@ -166,3 +166,7 @@ func (s *Service) SetAvatar(id int64, url string) (User, error) {
 	}
 	return s.Me(id)
 }
+
+// TokenLifetimes returns the access and refresh token lifetimes (shown
+// read-only on the admin settings screen).
+func TokenLifetimes() (access, refresh time.Duration) { return accessTTL, refreshTTL }

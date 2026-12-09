@@ -390,6 +390,13 @@ class _RoleDashboardScreenState extends ConsumerState<RoleDashboardScreen> {
   }
 
   Widget _superAdminContent() {
+    if (_selectedTab == 2) {
+      return _catalogPanel('บทบาทและสิทธิ์', 'กำหนดว่าแต่ละบทบาททำอะไรได้บ้าง มีผลทันทีกับทุกคำขอ (Super Admin มีทุกสิทธิ์เสมอ)',
+          _rolesList);
+    }
+    if (_selectedTab == 3) {
+      return _catalogPanel('ตั้งค่าระบบ', 'แก้ไขได้เฉพาะค่าที่ระบบใช้งานจริง ค่าอื่นแสดงแหล่งที่มาเพื่อความโปร่งใส', _settingsList);
+    }
     if (_selectedTab == 0) {
       return _panel('Role directory', 'กำหนดบทบาทผ่าน Cloud Function พร้อมบันทึก audit',
           _asyncList<AdminUser>(ref.watch(adminUsersProvider), (u) {
@@ -638,6 +645,78 @@ class _RoleDashboardScreenState extends ConsumerState<RoleDashboardScreen> {
         refresh: [adminCategoriesProvider, categoriesProvider], success: c == null ? 'เพิ่มหมวดหมู่แล้ว' : 'บันทึกหมวดหมู่แล้ว');
   }
 
+  // ---- super admin: roles & permissions, settings ---------------------------
+
+  Widget _rolesList() => ref.watch(adminRolesProvider).when(
+        loading: _loading,
+        error: (e, _) => _error(() => ref.invalidate(adminRolesProvider)),
+        data: (o) => Column(children: [
+          for (final r in o.roles)
+            _tile(
+                r.nameTh.isEmpty ? r.code : '${r.nameTh} (${r.code})',
+                '${r.userCount} บัญชี · ${r.permissions.isEmpty ? 'ไม่มีสิทธิ์พิเศษ' : r.permissions.join(', ')}',
+                r.locked ? 'ทุกสิทธิ์' : '${r.permissions.length} สิทธิ์',
+                Icons.admin_panel_settings_outlined,
+                trailing: IconButton(
+                    tooltip: r.locked ? 'Super Admin มีทุกสิทธิ์เสมอ แก้ไขไม่ได้' : 'แก้ไขสิทธิ์',
+                    icon: Icon(r.locked ? Icons.lock_outline : Icons.edit_outlined),
+                    onPressed: r.locked ? null : () => _editRole(o, r))),
+        ]),
+      );
+
+  Future<void> _editRole(RolesOverview o, AdminRole r) async {
+    final selected = await showDialog<List<String>>(
+        context: context, builder: (_) => _PermissionDialog(overview: o, role: r));
+    if (selected == null) return;
+    await _run(() => ref.read(adminRepositoryProvider).setRolePermissions(r.code, selected),
+        refresh: [adminRolesProvider, auditLogProvider], success: 'บันทึกสิทธิ์ของ ${r.nameTh.isEmpty ? r.code : r.nameTh} แล้ว');
+  }
+
+  static String _settingValue(Object? v) => switch (v) {
+        num n => n == n.truncate() ? '${n.toInt()}' : '$n',
+        null => '-',
+        _ => '$v',
+      };
+
+  static String _settingSource(AppSetting s) => switch (s.managedBy) {
+        '' => s.updatedBy.isEmpty ? 'แก้ไขได้' : 'แก้ไขได้ · ล่าสุดโดย ${s.updatedBy}',
+        'locked' => 'ล็อกไว้: ${s.note}',
+        'code' => 'กำหนดในโค้ดของระบบ (แก้ไขในแอปไม่ได้)',
+        final m when m.startsWith('env:') => 'ตั้งค่าผ่าน environment ${m.substring(4)} (แก้ไขในแอปไม่ได้)',
+        final m => m,
+      };
+
+  Widget _settingsList() => _asyncList<AppSetting>(ref.watch(adminSettingsProvider), (s) {
+        return _tile(s.key, '${s.description}\n${_settingSource(s)}', _settingValue(s.value),
+            s.editable ? Icons.tune : Icons.lock_outline,
+            trailing: s.editable
+                ? IconButton(tooltip: 'แก้ไขค่า', icon: const Icon(Icons.edit_outlined), onPressed: () => _editSetting(s))
+                : null);
+      }, empty: 'ไม่พบการตั้งค่า');
+
+  Future<void> _editSetting(AppSetting s) async {
+    final min = s.min ?? double.negativeInfinity;
+    final max = s.max ?? double.infinity;
+    final range = s.min != null && s.max != null ? ' (${_settingValue(s.min)}–${_settingValue(s.max)})' : '';
+    final values = await _FormDialog.show(
+      context,
+      title: 'แก้ไข ${s.key}',
+      intro: Text(s.description),
+      fields: [
+        _Field('ค่าใหม่$range', initial: _settingValue(s.value), keyboard: const TextInputType.numberWithOptions(decimal: true)),
+      ],
+      validate: (v) {
+        final n = double.tryParse(v[0]);
+        if (n == null) return 'กรุณากรอกตัวเลข';
+        if (n < min || n > max) return 'ค่าต้องอยู่ระหว่าง ${_settingValue(s.min)} ถึง ${_settingValue(s.max)}';
+        return null;
+      },
+    );
+    if (values == null) return;
+    await _run(() => ref.read(adminRepositoryProvider).updateSetting(s.key, num.parse(values[0])),
+        refresh: [adminSettingsProvider, auditLogProvider], success: 'บันทึก ${s.key} แล้ว');
+  }
+
   Future<bool> _confirmDelete(String message) async {
     final ok = await showDialog<bool>(
       context: context,
@@ -874,7 +953,7 @@ _RoleSpec? _spec(UserRole role) => switch (role) {
           'กำกับนโยบายและสิทธิ์ระบบ',
           'ตรวจสอบบทบาทและ audit trail ด้วยสิทธิ์ระดับสูงแบบจำกัด',
           'Super Admin',
-          ['Role directory', 'Audit logs']),
+          ['Role directory', 'Audit logs', 'บทบาทและสิทธิ์', 'ตั้งค่าระบบ']),
       _ => null,
     };
 
@@ -1055,6 +1134,55 @@ class _FormDialogState extends State<_FormDialog> {
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('ยกเลิก')),
         FilledButton(onPressed: _save, child: Text(widget.saveLabel)),
+      ],
+    );
+  }
+}
+
+/// Checkbox list of every permission for one role. Permissions the server
+/// never grants from the screen (role.manage) are shown disabled.
+class _PermissionDialog extends StatefulWidget {
+  const _PermissionDialog({required this.overview, required this.role});
+  final RolesOverview overview;
+  final AdminRole role;
+
+  @override
+  State<_PermissionDialog> createState() => _PermissionDialogState();
+}
+
+class _PermissionDialogState extends State<_PermissionDialog> {
+  late final Set<String> _selected = {...widget.role.permissions};
+
+  @override
+  Widget build(BuildContext context) {
+    final r = widget.role;
+    return AlertDialog(
+      title: Text('สิทธิ์ของ ${r.nameTh.isEmpty ? r.code : r.nameTh}'),
+      content: SizedBox(
+        width: 420,
+        child: ListView(shrinkWrap: true, children: [
+          Text('มีผลกับ ${r.userCount} บัญชีทันทีที่บันทึก และบันทึกลง audit log'),
+          const SizedBox(height: 8),
+          for (final p in widget.overview.permissions)
+            CheckboxListTile(
+              dense: true,
+              value: _selected.contains(p.code),
+              title: Text(p.code),
+              subtitle: Text(widget.overview.nonGrantable.contains(p.code) ? '${p.description} (เฉพาะ Super Admin)' : p.description),
+              onChanged: widget.overview.nonGrantable.contains(p.code)
+                  ? null
+                  : (v) => setState(() => v == true ? _selected.add(p.code) : _selected.remove(p.code)),
+            ),
+        ]),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('ยกเลิก')),
+        FilledButton(
+            onPressed: () => Navigator.pop(context, [
+                  for (final p in widget.overview.permissions)
+                    if (_selected.contains(p.code)) p.code,
+                ]),
+            child: const Text('บันทึก')),
       ],
     );
   }
