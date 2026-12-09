@@ -223,3 +223,63 @@ class AdminCategory {
     required this.courseCount,
   });
 }
+
+/// One permission code (resource.action) from the Go API.
+class AdminPermission {
+  final String code;
+  final String description;
+  const AdminPermission({required this.code, required this.description});
+}
+
+/// A role with the permissions it holds. [locked] roles (the super admin)
+/// always hold everything and cannot be edited.
+class AdminRole {
+  final String code;
+  final String nameTh;
+  final String nameEn;
+  final int userCount;
+  final List<String> permissions;
+  final bool locked;
+  const AdminRole({
+    required this.code,
+    required this.nameTh,
+    required this.nameEn,
+    required this.userCount,
+    required this.permissions,
+    required this.locked,
+  });
+}
+
+/// GET /admin/roles: every role, every permission, and the permissions that
+/// can never be granted from the screen.
+class RolesOverview {
+  final List<AdminRole> roles;
+  final List<AdminPermission> permissions;
+  final Set<String> nonGrantable;
+  const RolesOverview({required this.roles, required this.permissions, required this.nonGrantable});
+}
+
+/// One system setting. Only [editable] settings can be changed in the app;
+/// [managedBy] says where the others come from: 'locked', 'env:NAME' or 'code'.
+class AppSetting {
+  final String key;
+  final Object? value;
+  final String description;
+  final bool editable;
+  final String managedBy;
+  final String note;
+  final double? min;
+  final double? max;
+  final String updatedBy;
+  const AppSetting({
+    required this.key,
+    required this.value,
+    required this.description,
+    required this.editable,
+    required this.managedBy,
+    this.note = '',
+    this.min,
+    this.max,
+    this.updatedBy = '',
+  });
+}

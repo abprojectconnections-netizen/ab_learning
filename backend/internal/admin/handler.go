@@ -13,32 +13,43 @@ type Handler struct{ svc *Service }
 
 func Register(mux *http.ServeMux, guard middleware.Guard, svc *Service) {
 	h := &Handler{svc: svc}
-	adm := func(fn http.HandlerFunc) http.Handler {
+	// Every admin route checks the caller's role and a permission from
+	// role_permissions, so the super admin can revoke an action per role.
+	adm := func(perm string, fn http.HandlerFunc) http.Handler {
+		return guard.RequirePermission(perm, fn, middleware.RoleAdmin, middleware.RoleSuperAdmin)
+	}
+	anyAdmin := func(fn http.HandlerFunc) http.Handler {
 		return guard.Require(fn, middleware.RoleAdmin, middleware.RoleSuperAdmin)
 	}
 
-	mux.Handle("GET /api/v1/admin/dashboard", adm(h.dashboard))
-	mux.Handle("GET /api/v1/admin/instructors/pending", adm(h.pendingInstructors))
-	mux.Handle("POST /api/v1/admin/instructors/{id}/approve", adm(h.approveInstructor))
-	mux.Handle("GET /api/v1/admin/courses/pending", adm(h.moderation))
-	mux.Handle("POST /api/v1/admin/courses/{id}/approve", adm(h.approve))
-	mux.Handle("POST /api/v1/admin/courses/{id}/reject", adm(h.reject))
-	mux.Handle("GET /api/v1/admin/users", adm(h.listUsers))
-	mux.Handle("GET /api/v1/admin/users/{id}", adm(h.getUser))
-	mux.Handle("PUT /api/v1/admin/users/{id}", adm(h.updateUser))
-	mux.Handle("POST /api/v1/admin/users/{id}/suspend", adm(h.suspend))
-	mux.Handle("POST /api/v1/admin/users/{id}/firebase-unlink", adm(h.unlinkFirebase))
-	mux.Handle("GET /api/v1/admin/payments", adm(h.listPayments))
-	mux.Handle("GET /api/v1/admin/payments/reconciliation", adm(h.reconciliation))
-	mux.Handle("POST /api/v1/admin/payments/{id}/refund", adm(h.refund))
-	mux.Handle("GET /api/v1/admin/audit-logs", adm(h.listAudit))
-	mux.Handle("GET /api/v1/admin/sales/today", adm(h.salesToday))
-	mux.Handle("GET /api/v1/admin/payouts", adm(h.listPayouts))
-	mux.Handle("POST /api/v1/admin/payouts/{id}/paid", adm(h.markPayoutPaid))
-	mux.Handle("GET /api/v1/admin/categories", adm(h.listCategories))
-	mux.Handle("POST /api/v1/admin/categories", adm(h.createCategory))
-	mux.Handle("PUT /api/v1/admin/categories/{id}", adm(h.updateCategory))
-	mux.Handle("DELETE /api/v1/admin/categories/{id}", adm(h.deleteCategory))
+	mux.Handle("GET /api/v1/admin/dashboard", anyAdmin(h.dashboard))
+	mux.Handle("GET /api/v1/admin/sales/today", anyAdmin(h.salesToday))
+	mux.Handle("GET /api/v1/admin/instructors/pending", adm("instructor.approve", h.pendingInstructors))
+	mux.Handle("POST /api/v1/admin/instructors/{id}/approve", adm("instructor.approve", h.approveInstructor))
+	mux.Handle("GET /api/v1/admin/courses/pending", adm("course.approve", h.moderation))
+	mux.Handle("POST /api/v1/admin/courses/{id}/approve", adm("course.approve", h.approve))
+	mux.Handle("POST /api/v1/admin/courses/{id}/reject", adm("course.approve", h.reject))
+	mux.Handle("GET /api/v1/admin/users", adm("user.read", h.listUsers))
+	mux.Handle("GET /api/v1/admin/users/{id}", adm("user.read", h.getUser))
+	mux.Handle("PUT /api/v1/admin/users/{id}", adm("user.manage", h.updateUser))
+	mux.Handle("POST /api/v1/admin/users/{id}/suspend", adm("user.manage", h.suspend))
+	mux.Handle("POST /api/v1/admin/users/{id}/firebase-unlink", adm("user.manage", h.unlinkFirebase))
+	mux.Handle("GET /api/v1/admin/payments", adm("payment.read", h.listPayments))
+	mux.Handle("GET /api/v1/admin/payments/reconciliation", adm("payment.read", h.reconciliation))
+	mux.Handle("POST /api/v1/admin/payments/{id}/refund", adm("payment.refund", h.refund))
+	mux.Handle("GET /api/v1/admin/audit-logs", adm("audit.read", h.listAudit))
+	mux.Handle("GET /api/v1/admin/payouts", adm("payout.manage", h.listPayouts))
+	mux.Handle("POST /api/v1/admin/payouts/{id}/paid", adm("payout.manage", h.markPayoutPaid))
+	mux.Handle("GET /api/v1/admin/categories", adm("category.manage", h.listCategories))
+	mux.Handle("POST /api/v1/admin/categories", adm("category.manage", h.createCategory))
+	mux.Handle("PUT /api/v1/admin/categories/{id}", adm("category.manage", h.updateCategory))
+	mux.Handle("DELETE /api/v1/admin/categories/{id}", adm("category.manage", h.deleteCategory))
+	mux.Handle("GET /api/v1/admin/settings", adm("settings.manage", h.listSettings))
+	mux.Handle("PUT /api/v1/admin/settings/{key}", adm("settings.manage", h.updateSetting))
+	mux.Handle("GET /api/v1/admin/roles", adm("role.manage", h.listRoles))
+	mux.Handle("PUT /api/v1/admin/roles/{code}/permissions", adm("role.manage", h.setRolePermissions))
+	// Lets the app show only the tabs the signed-in user may use.
+	mux.Handle("GET /api/v1/me/permissions", guard.Require(h.myPermissions))
 }
 
 func actorRole(r *http.Request) string {

@@ -35,9 +35,42 @@ func PrincipalFrom(ctx context.Context) (Principal, bool) {
 	return p, ok
 }
 
+// PermissionChecker answers whether a role holds a permission code
+// (role_permissions in the database). See RequirePermission.
+type PermissionChecker interface {
+	RoleHasPermission(ctx context.Context, role, permission string) (bool, error)
+}
+
 // Guard builds handlers that require a valid access token and (optionally)
-// one of the allowed roles.
-type Guard struct{ Secret string }
+// one of the allowed roles. With Perms set, RequirePermission also checks the
+// role's permissions, so the super admin can grant or revoke actions per role.
+type Guard struct {
+	Secret string
+	Perms  PermissionChecker
+}
+
+// RequirePermission is Require plus a permission check: the caller's role must
+// be one of roles and hold permission. SUPER_ADMIN always passes the
+// permission check so a misconfiguration can never lock the platform out.
+// Without a PermissionChecker (unit tests) only the role check applies.
+func (g Guard) RequirePermission(permission string, next http.HandlerFunc, roles ...string) http.Handler {
+	return g.Require(func(w http.ResponseWriter, r *http.Request) {
+		p, _ := PrincipalFrom(r.Context())
+		if g.Perms != nil && p.Role != RoleSuperAdmin {
+			ok, err := g.Perms.RoleHasPermission(r.Context(), p.Role, permission)
+			if err != nil {
+				log.Printf("permission check %s/%s: %v", p.Role, permission, err)
+				httpx.Error(w, http.StatusInternalServerError, "internal error")
+				return
+			}
+			if !ok {
+				httpx.Error(w, http.StatusForbidden, "your role does not have the "+permission+" permission")
+				return
+			}
+		}
+		next(w, r)
+	}, roles...)
+}
 
 func (g Guard) Require(next http.HandlerFunc, roles ...string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

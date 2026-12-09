@@ -43,6 +43,9 @@ func (v accessTokenVerifier) Verify(token string) (int64, string, error) {
 	return claims.Sub, claims.Role, err
 }
 
+// maxImageMB caps image uploads (course covers, avatars).
+const maxImageMB = 5
+
 func main() {
 	cfg := config.Load()
 
@@ -70,7 +73,8 @@ func main() {
 	}
 
 	mux := http.NewServeMux()
-	guard := middleware.Guard{Secret: cfg.JWTSecret}
+	// Routes registered with RequirePermission check role_permissions.
+	guard := middleware.Guard{Secret: cfg.JWTSecret, Perms: admin.NewPermissionChecker(db)}
 	protected := platform.RequireAuth(accessTokenVerifier{secret: cfg.JWTSecret})
 	learningRepo := learning.NewRepository(db)
 	certificateRepo := certificate.NewSQLRepository(db)
@@ -149,11 +153,11 @@ func main() {
 	quiz.NewHandler(quiz.NewService(quiz.NewRepository(db), learningRepo)).RegisterRoutes(mux, protected)
 	certificate.NewHTTPHandler(certificateRepo).RegisterRoutes(mux, protected)
 	instructor.Register(mux, guard, instructor.NewService(instructor.NewRepository(db)), instructor.Uploader{
-		Dir: cfg.UploadDir, MaxVideo: cfg.MaxVideoMB << 20, MaxImage: 5 << 20,
+		Dir: cfg.UploadDir, MaxVideo: cfg.MaxVideoMB << 20, MaxImage: maxImageMB << 20,
 	})
 
 	// Any signed-in user can upload their own avatar (images only, 5 MB).
-	avatarUploader := instructor.Uploader{Dir: cfg.UploadDir, MaxImage: 5 << 20}
+	avatarUploader := instructor.Uploader{Dir: cfg.UploadDir, MaxImage: maxImageMB << 20}
 	mux.Handle("POST /api/v1/me/avatar", guard.Require(func(w http.ResponseWriter, r *http.Request) {
 		p, _ := middleware.PrincipalFrom(r.Context())
 		res, status, err := avatarUploader.Save(w, r, "image")
@@ -174,6 +178,14 @@ func main() {
 		adminSvc.WithRefunder(refunder)
 		log.Printf("payments: admin refunds go through %s (test mode)", refunder.RefundProvider())
 	}
+	accessTTL, refreshTTL := auth.TokenLifetimes()
+	adminSvc.WithFixedSettings(map[string]admin.FixedSetting{
+		"payments.mode":             {Value: cfg.PaymentMode, Source: "env:PAYMENT_MODE"},
+		"uploads.max_video_mb":      {Value: cfg.MaxVideoMB, Source: "env:MAX_VIDEO_MB"},
+		"uploads.max_image_mb":      {Value: maxImageMB, Source: "code"},
+		"auth.access_token_minutes": {Value: int(accessTTL.Minutes()), Source: "code"},
+		"auth.refresh_token_days":   {Value: int(refreshTTL.Hours() / 24), Source: "code"},
+	})
 	admin.Register(mux, guard, adminSvc)
 	corporate.Register(mux, guard, corporate.NewService(corporate.NewRepository(db)))
 	employer.Register(mux, guard, db)

@@ -19,7 +19,9 @@ func Register(mux *http.ServeMux, guard middleware.Guard, svc *Service) {
 	read := func(fn http.HandlerFunc) http.Handler {
 		return guard.Require(fn, middleware.RoleCorpAdmin, middleware.RoleCorpManager)
 	}
-	write := func(fn http.HandlerFunc) http.Handler { return guard.Require(fn, middleware.RoleCorpAdmin) }
+	write := func(fn http.HandlerFunc) http.Handler {
+		return guard.RequirePermission("org.manage", fn, middleware.RoleCorpAdmin)
+	}
 
 	mux.Handle("GET /api/v1/corporate/dashboard", read(h.dashboard))
 	mux.Handle("GET /api/v1/corporate/employees", read(h.employees))

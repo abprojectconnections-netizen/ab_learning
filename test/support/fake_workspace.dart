@@ -206,4 +206,47 @@ class FakeAdminRepository implements AdminRepository {
 
   @override
   Future<void> deleteCategory(String id) async => categoryList.removeWhere((c) => c.id == id);
+
+  final List<AdminRole> roleList = [
+    const AdminRole(code: 'EMPLOYER', nameTh: 'นายจ้าง', nameEn: 'Employer', userCount: 2, permissions: ['job.manage'], locked: false),
+    const AdminRole(code: 'SUPER_ADMIN', nameTh: 'ผู้ดูแลระบบสูงสุด', nameEn: 'Super Admin', userCount: 1,
+        permissions: ['job.manage', 'role.manage'], locked: true),
+  ];
+  String? lastRolePermissions;
+
+  @override
+  Future<RolesOverview> roles() async => RolesOverview(
+        roles: List.of(roleList),
+        permissions: const [
+          AdminPermission(code: 'job.manage', description: 'Manage job postings and applications'),
+          AdminPermission(code: 'role.manage', description: 'Change role permissions'),
+        ],
+        nonGrantable: const {'role.manage'},
+      );
+
+  @override
+  Future<void> setRolePermissions(String roleCode, List<String> permissions) async {
+    lastRolePermissions = '$roleCode:${permissions.join(',')}';
+    final i = roleList.indexWhere((r) => r.code == roleCode);
+    final r = roleList[i];
+    roleList[i] = AdminRole(code: r.code, nameTh: r.nameTh, nameEn: r.nameEn, userCount: r.userCount,
+        permissions: permissions, locked: r.locked);
+  }
+
+  final Map<String, num> settingValues = {'platform.fee_percent': 20};
+  String? lastSetting;
+
+  @override
+  Future<List<AppSetting>> settings() async => [
+        AppSetting(key: 'platform.fee_percent', value: settingValues['platform.fee_percent'], description: 'Platform fee',
+            editable: true, managedBy: '', min: 0, max: 90),
+        const AppSetting(key: 'payments.mode', value: 'sandbox', description: 'Payment mode', editable: false,
+            managedBy: 'locked', note: 'live payments need explicit authorization'),
+      ];
+
+  @override
+  Future<void> updateSetting(String key, num value) async {
+    lastSetting = '$key=$value';
+    settingValues[key] = value;
+  }
 }

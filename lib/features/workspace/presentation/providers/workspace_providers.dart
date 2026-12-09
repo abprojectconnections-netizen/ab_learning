@@ -113,3 +113,10 @@ final adminReviewsProvider = FutureProvider.autoDispose<List<AdminReview>>((ref)
 
 final adminCategoriesProvider = FutureProvider.autoDispose<List<AdminCategory>>(
     (ref) => ref.watch(adminRepositoryProvider).categories());
+
+// ---- Roles & permissions, system settings (Go API, super admin) ----
+final adminRolesProvider = FutureProvider.autoDispose<RolesOverview>(
+    (ref) => ref.watch(adminRepositoryProvider).roles());
+
+final adminSettingsProvider = FutureProvider.autoDispose<List<AppSetting>>(
+    (ref) => ref.watch(adminRepositoryProvider).settings());

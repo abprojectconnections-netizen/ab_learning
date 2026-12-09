@@ -187,4 +187,51 @@ void main() {
           throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 409)));
     });
   });
+
+  group('roles & permissions, settings', () {
+    test('roles map permissions, locked roles and non-grantable codes', () async {
+      final (repo, log) = harness((r) async => r.method == 'GET'
+          ? json({
+              'roles': [
+                {'code': 'ADMIN', 'name_th': 'ผู้ดูแล', 'name_en': 'Admin', 'user_count': 2, 'permissions': ['audit.read'], 'locked': false},
+                {'code': 'SUPER_ADMIN', 'name_th': 'สูงสุด', 'name_en': 'Super', 'user_count': 1, 'permissions': ['audit.read', 'role.manage'], 'locked': true},
+              ],
+              'permissions': [
+                {'code': 'audit.read', 'description': 'View the audit log'},
+                {'code': 'role.manage', 'description': 'Change role permissions'},
+              ],
+              'non_grantable': ['role.manage'],
+            })
+          : json({'role': 'ADMIN', 'permissions': []}));
+      final o = await repo.roles();
+      expect(o.roles.map((r) => (r.code, r.userCount, r.locked)), [('ADMIN', 2, false), ('SUPER_ADMIN', 1, true)]);
+      expect(o.roles.first.permissions, ['audit.read']);
+      expect(o.permissions.map((p) => p.code), ['audit.read', 'role.manage']);
+      expect(o.nonGrantable, {'role.manage'});
+      await repo.setRolePermissions('ADMIN', []);
+      expect('${log[1].method} ${log[1].url.path}', 'PUT /api/v1/admin/roles/ADMIN/permissions');
+      expect(jsonDecode(log[1].body), {'permissions': []});
+    });
+
+    test('settings map editability and send numeric values', () async {
+      final (repo, log) = harness((r) async => r.method == 'GET'
+          ? json([
+              {'key': 'platform.fee_percent', 'value': 20, 'description': 'Fee', 'editable': true, 'managed_by': '', 'min': 0, 'max': 90, 'updated_by': 'super@x.test'},
+              {'key': 'payments.mode', 'value': 'sandbox', 'description': 'Mode', 'editable': false, 'managed_by': 'locked', 'note': 'needs approval'},
+            ])
+          : http.Response('', 204));
+      final s = await repo.settings();
+      expect((s[0].editable, s[0].max, s[0].updatedBy, s[0].value), (true, 90.0, 'super@x.test', 20));
+      expect((s[1].editable, s[1].managedBy, s[1].note, s[1].min), (false, 'locked', 'needs approval', null));
+      await repo.updateSetting('platform.fee_percent', 25.5);
+      expect('${log[1].method} ${log[1].url.path}', 'PUT /api/v1/admin/settings/platform.fee_percent');
+      expect(jsonDecode(log[1].body), {'value': 25.5});
+    });
+
+    test('a locked setting surfaces the 409 as ApiException', () async {
+      final (repo, _) = harness((r) async => json({'error': 'invalid state for this action: live payments need explicit authorization'}, 409));
+      await expectLater(repo.updateSetting('payments.mode', 1),
+          throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 409)));
+    });
+  });
 }

@@ -18,6 +18,7 @@ var (
 type Service struct {
 	repo     *Repository
 	refunder ProviderRefunder
+	fixed    map[string]FixedSetting
 }
 
 func NewService(repo *Repository) *Service { return &Service{repo: repo} }

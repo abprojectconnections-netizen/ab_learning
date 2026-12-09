@@ -181,4 +181,48 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Onboarding 2027'), findsOneWidget);
   });
+
+  testWidgets('super admin changes a role\'s permissions', (tester) async {
+    tallView(tester);
+    final admin = FakeAdminRepository();
+    await tester.pumpWidget(_app(UserRole.superAdmin, [adminRepositoryProvider.overrideWithValue(admin)]));
+    await tester.pumpAndSettle();
+    await openTab(tester, 'บทบาทและสิทธิ์');
+    expect(find.text('นายจ้าง (EMPLOYER)'), findsOneWidget);
+    // The super admin role is locked.
+    expect(tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.lock_outline)).onPressed, isNull);
+
+    await tapVisible(tester, find.byTooltip('แก้ไขสิทธิ์'));
+    // role.manage can never be granted from the screen.
+    expect(tester.widget<CheckboxListTile>(find.widgetWithText(CheckboxListTile, 'role.manage')).onChanged, isNull);
+    await tester.tap(find.widgetWithText(CheckboxListTile, 'job.manage'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('บันทึก'));
+    await tester.pumpAndSettle();
+    expect(admin.lastRolePermissions, 'EMPLOYER:');
+    expect(find.textContaining('ไม่มีสิทธิ์พิเศษ · 0 สิทธิ์'), findsOneWidget);
+  });
+
+  testWidgets('super admin edits a setting within its range', (tester) async {
+    tallView(tester);
+    final admin = FakeAdminRepository();
+    await tester.pumpWidget(_app(UserRole.superAdmin, [adminRepositoryProvider.overrideWithValue(admin)]));
+    await tester.pumpAndSettle();
+    await openTab(tester, 'ตั้งค่าระบบ');
+    expect(find.text('payments.mode'), findsOneWidget);
+    expect(find.textContaining('ล็อกไว้'), findsOneWidget);
+
+    await tapVisible(tester, find.byTooltip('แก้ไขค่า'));
+    await tester.enterText(find.byType(TextField), '95');
+    await tester.tap(find.text('บันทึก'));
+    await tester.pumpAndSettle();
+    expect(find.text('ค่าต้องอยู่ระหว่าง 0 ถึง 90'), findsOneWidget);
+    expect(admin.lastSetting, isNull);
+
+    await tester.enterText(find.byType(TextField), '25');
+    await tester.tap(find.text('บันทึก'));
+    await tester.pumpAndSettle();
+    expect(admin.lastSetting, 'platform.fee_percent=25');
+    expect(find.textContaining('แก้ไขได้ · 25'), findsOneWidget);
+  });
 }
