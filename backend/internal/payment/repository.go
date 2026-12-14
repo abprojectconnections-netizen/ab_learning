@@ -173,7 +173,7 @@ func (r *Repository) Checkout(ctx context.Context, userID int64, key string, in 
 	}
 
 	var owned int
-	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM enrollments WHERE user_id = ? AND course_id IN (`+placeholders(len(args))+`)`,
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM enrollments WHERE user_id = ? AND status <> 'dropped' AND course_id IN (`+placeholders(len(args))+`)`,
 		append([]any{userID}, args...)...).Scan(&owned); err != nil {
 		return zero, false, err
 	}
@@ -298,8 +298,12 @@ func (r *Repository) ApplyEvent(ctx context.Context, provider string, ev Event, 
 		if _, err := tx.ExecContext(ctx, `UPDATE orders SET status = 'paid' WHERE id = ?`, orderID); err != nil {
 			return "", err
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT IGNORE INTO enrollments (user_id, course_id, progress_pct, status)
-			SELECT o.user_id, oi.course_id, 0, 'in_progress' FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE oi.order_id = ?`, orderID); err != nil {
+		// A course bought again after a full refund gets its dropped
+		// enrollment back, with the progress kept from before.
+		if _, err := tx.ExecContext(ctx, `INSERT INTO enrollments (user_id, course_id, progress_pct, status)
+			SELECT o.user_id, oi.course_id, 0, 'in_progress' FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE oi.order_id = ?
+			ON DUPLICATE KEY UPDATE status = IF(enrollments.status = 'dropped',
+				IF(enrollments.progress_pct >= 100, 'completed', 'in_progress'), enrollments.status)`, orderID); err != nil {
 			return "", err
 		}
 		return finish(OutcomeProcessed, pid, "")

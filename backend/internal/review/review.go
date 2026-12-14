@@ -102,7 +102,7 @@ func (r *Repository) Upsert(courseID, userID int64, in Input) error {
 	}
 	defer tx.Rollback()
 	var enrolled int
-	if err := tx.QueryRow(`SELECT COUNT(*) FROM enrollments WHERE user_id = ? AND course_id = ?`, userID, courseID).Scan(&enrolled); err != nil {
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM enrollments WHERE user_id = ? AND course_id = ? AND status <> 'dropped'`, userID, courseID).Scan(&enrolled); err != nil {
 		return err
 	}
 	if enrolled == 0 {
