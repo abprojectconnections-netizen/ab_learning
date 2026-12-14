@@ -50,6 +50,8 @@ class _CurriculumBuilderScreenState extends ConsumerState<CurriculumBuilderScree
     if (e is ApiException) {
       return switch (e.statusCode) {
         409 => 'แก้ไขไม่ได้ในสถานะนี้ (แก้ได้เฉพาะคอร์สแบบร่างหรือถูกปฏิเสธ)',
+        422 when e.message.contains('have no uploaded video') =>
+          'ยังมีบทเรียนวิดีโอที่ยังไม่ได้อัปโหลดวิดีโอ อัปโหลดให้ครบก่อนส่งตรวจ',
         422 => 'ข้อมูลไม่ครบหรือไม่ถูกต้อง: ${e.message}',
         403 => 'ไม่มีสิทธิ์แก้ไขคอร์สนี้',
         404 => 'ไม่พบข้อมูล อาจถูกลบไปแล้ว',

@@ -1,6 +1,7 @@
 // lib/features/sales/presentation/screens/sales_dashboard_screen.dart
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../revenue/domain/payout_model.dart';
 import '../../../revenue/presentation/providers/payout_providers.dart';
 import '../../../../core/widgets/error_state.dart';
 import '../../../../core/widgets/app_data_table.dart';
@@ -36,7 +37,12 @@ class SalesDashboardScreen extends ConsumerWidget {
                 DataCell(Text(r.courseTitle)),
                 DataCell(Text(r.buyerName)),
                 DataCell(Text('฿${r.amount.toStringAsFixed(0)}')),
-                const DataCell(StatusBadge(kind: StatusKind.paid)),
+                DataCell(StatusBadge(
+                    kind: switch (r.status) {
+                  OrderStatusLite.paid => StatusKind.paid,
+                  OrderStatusLite.pending => StatusKind.pending,
+                  OrderStatusLite.refunded => StatusKind.refunded,
+                })),
               ]),
             );
           },

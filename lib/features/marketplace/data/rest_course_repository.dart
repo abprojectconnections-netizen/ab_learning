@@ -284,6 +284,7 @@ class RestCourseRepository implements CourseRepository {
       status: _status(c['status']),
       avgRating: _num(c['rating_avg']),
       totalStudents: (c['student_count'] as num?)?.toInt() ?? 0,
+      totalReviews: (c['rating_count'] as num?)?.toInt() ?? 0,
       sections: sections,
     );
   }

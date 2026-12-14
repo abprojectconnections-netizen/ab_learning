@@ -91,42 +91,42 @@ List<_NavItem> _itemsFor(UserRole role) => switch (role) {
           ),
         ],
       UserRole.corporateAdmin => const [
-          _NavItem('Organization', Icons.dashboard_outlined,
+          _NavItem('องค์กร', Icons.dashboard_outlined,
               Icons.dashboard_rounded, RoutePaths.corporateDashboard),
-          _NavItem('Marketplace', Icons.storefront_outlined,
+          _NavItem('คอร์สทั้งหมด', Icons.storefront_outlined,
               Icons.storefront_rounded, RoutePaths.home),
           _NavItem(
-              'Sign out', Icons.logout_outlined, Icons.logout_rounded, _logout),
+              'ออกจากระบบ', Icons.logout_outlined, Icons.logout_rounded, _logout),
         ],
       UserRole.corporateManager => const [
-          _NavItem('My team', Icons.dashboard_outlined, Icons.dashboard_rounded,
+          _NavItem('ทีมของฉัน', Icons.dashboard_outlined, Icons.dashboard_rounded,
               RoutePaths.corporateDashboard),
-          _NavItem('Marketplace', Icons.storefront_outlined,
+          _NavItem('คอร์สทั้งหมด', Icons.storefront_outlined,
               Icons.storefront_rounded, RoutePaths.home),
           _NavItem(
-              'Sign out', Icons.logout_outlined, Icons.logout_rounded, _logout),
+              'ออกจากระบบ', Icons.logout_outlined, Icons.logout_rounded, _logout),
         ],
       UserRole.employer => const [
-          _NavItem('Recruitment', Icons.dashboard_outlined,
+          _NavItem('สรรหาบุคลากร', Icons.dashboard_outlined,
               Icons.dashboard_rounded, RoutePaths.employerDashboard),
-          _NavItem('Marketplace', Icons.storefront_outlined,
+          _NavItem('คอร์สทั้งหมด', Icons.storefront_outlined,
               Icons.storefront_rounded, RoutePaths.home),
           _NavItem(
-              'Sign out', Icons.logout_outlined, Icons.logout_rounded, _logout),
+              'ออกจากระบบ', Icons.logout_outlined, Icons.logout_rounded, _logout),
         ],
       UserRole.admin => const [
-          _NavItem('Administration', Icons.admin_panel_settings_outlined,
+          _NavItem('ผู้ดูแลระบบ', Icons.admin_panel_settings_outlined,
               Icons.admin_panel_settings_rounded, RoutePaths.adminDashboard),
-          _NavItem('Marketplace', Icons.storefront_outlined,
+          _NavItem('คอร์สทั้งหมด', Icons.storefront_outlined,
               Icons.storefront_rounded, RoutePaths.home),
           _NavItem(
-              'Sign out', Icons.logout_outlined, Icons.logout_rounded, _logout),
+              'ออกจากระบบ', Icons.logout_outlined, Icons.logout_rounded, _logout),
         ],
       UserRole.superAdmin => const [
           _NavItem('Super Admin', Icons.security_outlined,
               Icons.security_rounded, RoutePaths.superAdminDashboard),
           _NavItem(
-              'Sign out', Icons.logout_outlined, Icons.logout_rounded, _logout),
+              'ออกจากระบบ', Icons.logout_outlined, Icons.logout_rounded, _logout),
         ],
       UserRole.instructor => const [
           _NavItem(

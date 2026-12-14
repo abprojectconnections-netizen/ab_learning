@@ -17,7 +17,7 @@ func NewRepository(db *sql.DB) *Repository { return &Repository{db: db} }
 
 const courseSelect = `
 	SELECT c.id, c.title, c.slug, COALESCE(c.description,''), COALESCE(c.thumbnail_url,''),
-	       c.price, c.discount_price, c.rating_avg, c.student_count, c.level, c.status,
+	       c.price, c.discount_price, c.rating_avg, COALESCE(c.rating_count, 0), c.student_count, c.level, c.status,
 	       cat.slug, i.id, TRIM(CONCAT(COALESCE(p.first_name,''),' ',COALESCE(p.last_name,'')))
 	FROM courses c
 	JOIN categories cat ON cat.id = c.category_id
@@ -28,7 +28,7 @@ func scanCourse(sc interface{ Scan(...any) error }) (Course, error) {
 	var c Course
 	var discount sql.NullFloat64
 	err := sc.Scan(&c.ID, &c.Title, &c.Slug, &c.Description, &c.ThumbnailURL, &c.Price, &discount,
-		&c.RatingAvg, &c.StudentCount, &c.Level, &c.Status, &c.Category, &c.Instructor.ID, &c.Instructor.DisplayName)
+		&c.RatingAvg, &c.RatingCount, &c.StudentCount, &c.Level, &c.Status, &c.Category, &c.Instructor.ID, &c.Instructor.DisplayName)
 	if discount.Valid {
 		v := discount.Float64
 		c.DiscountPrice = &v

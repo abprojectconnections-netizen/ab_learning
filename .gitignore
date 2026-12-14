@@ -77,3 +77,4 @@ docker-data/
 
 # local Firebase emulator export
 .emulator-data/
+e2e/out/

@@ -34,3 +34,7 @@ final payoutHistoryProvider = FutureProvider.autoDispose<List<PayoutModel>>((ref
 final salesRecordsProvider = FutureProvider.autoDispose<List<SalesRecord>>((ref) {
   return ref.watch(payoutRepositoryProvider).getSalesRecords();
 });
+
+final salesThisMonthProvider = FutureProvider.autoDispose<double>((ref) {
+  return ref.watch(payoutRepositoryProvider).salesThisMonth();
+});

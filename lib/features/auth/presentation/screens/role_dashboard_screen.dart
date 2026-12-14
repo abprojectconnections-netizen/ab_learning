@@ -137,43 +137,50 @@ class _RoleDashboardScreenState extends ConsumerState<RoleDashboardScreen> {
     }
   }
 
+  /// Cards size to their content, so they stay compact on wide screens (a
+  /// grid aspect ratio made them very tall) and never clip larger text.
   Widget _metricsGrid(List<(String, String, IconData)> values) {
+    Widget card((String, String, IconData) item) => Card(
+          margin: EdgeInsets.zero,
+          elevation: 0,
+          color: Colors.white,
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: const BorderSide(color: AppColors.gray200)),
+          child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(children: [
+                CircleAvatar(
+                    backgroundColor: AppColors.primary.withValues(alpha: .09),
+                    child: Icon(item.$3, color: AppColors.primary)),
+                const SizedBox(width: 14),
+                Expanded(
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                      Text(item.$2,
+                          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+                      Text(item.$1, style: const TextStyle(color: AppColors.gray600)),
+                    ])),
+              ])),
+        );
     return LayoutBuilder(builder: (context, constraints) {
-      final columns = constraints.maxWidth < 540 ? 1 : 3;
-      return GridView.count(
-        crossAxisCount: columns,
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        mainAxisSpacing: 12,
-        crossAxisSpacing: 12,
-        childAspectRatio: columns == 1 ? 4.1 : 1.4,
-        children: [
-          for (final item in values)
-            Card(
-              elevation: 0,
-              color: Colors.white,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  side: const BorderSide(color: AppColors.gray200)),
-              child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Row(children: [
-                    CircleAvatar(
-                        backgroundColor: AppColors.primary.withValues(alpha: .09),
-                        child: Icon(item.$3, color: AppColors.primary)),
-                    const SizedBox(width: 14),
-                    Expanded(
-                        child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                          Text(item.$2,
-                              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-                          Text(item.$1, style: const TextStyle(color: AppColors.gray600)),
-                        ])),
-                  ])),
-            )
-        ],
+      if (constraints.maxWidth < 540) {
+        return Column(children: [
+          for (final (i, item) in values.indexed) ...[
+            if (i > 0) const SizedBox(height: 12),
+            card(item),
+          ]
+        ]);
+      }
+      return IntrinsicHeight(
+        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          for (final (i, item) in values.indexed) ...[
+            if (i > 0) const SizedBox(width: 12),
+            Expanded(child: card(item)),
+          ]
+        ]),
       );
     });
   }
@@ -287,7 +294,7 @@ class _RoleDashboardScreenState extends ConsumerState<RoleDashboardScreen> {
         final apps = ref.watch(pendingInstructorApplicationsProvider);
         return _panel('บัญชีผู้ใช้', 'อนุมัติผู้สอนและจัดการสถานะบัญชี', Column(children: [
           _asyncList<InstructorApplication>(apps, (a) {
-            return _tile(a.displayName, 'สมัครเป็นผู้สอน · ${a.experience}', 'รอตรวจสอบ', Icons.co_present_outlined,
+            return _tile(a.displayName, ['สมัครเป็นผู้สอน', a.experience.trim()].where((s) => s.isNotEmpty).join(' · '), 'รอตรวจสอบ', Icons.co_present_outlined,
                 trailing: IconButton(
                     tooltip: 'อนุมัติ',
                     onPressed: () => _run(() => ref.read(adminRepositoryProvider).approveInstructorApplication(a.id),
@@ -398,7 +405,7 @@ class _RoleDashboardScreenState extends ConsumerState<RoleDashboardScreen> {
       return _catalogPanel('ตั้งค่าระบบ', 'แก้ไขได้เฉพาะค่าที่ระบบใช้งานจริง ค่าอื่นแสดงแหล่งที่มาเพื่อความโปร่งใส', _settingsList);
     }
     if (_selectedTab == 0) {
-      return _panel('Role directory', 'กำหนดบทบาทผ่าน Cloud Function พร้อมบันทึก audit',
+      return _panel('Role directory', 'เปลี่ยนบทบาทผู้ใช้ ทุกการเปลี่ยนแปลงถูกบันทึกใน audit log',
           _asyncList<AdminUser>(ref.watch(adminUsersProvider), (u) {
         return _tile(u.displayName.isEmpty ? u.email : u.displayName, u.email, _roleLabel(u.role), Icons.admin_panel_settings_outlined,
             trailing: PopupMenuButton<String>(
@@ -468,7 +475,7 @@ class _RoleDashboardScreenState extends ConsumerState<RoleDashboardScreen> {
         child: ListTile(
             leading: CircleAvatar(backgroundColor: Colors.white, child: Icon(icon, color: AppColors.primary)),
             title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
-            subtitle: Text('$detail · $status'),
+            subtitle: Text([detail, status].where((s) => s.trim().isNotEmpty).join(' · ')),
             trailing: trailing),
       );
 

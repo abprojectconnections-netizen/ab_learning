@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../marketplace/presentation/providers/course_providers.dart';
+import '../../../revenue/presentation/providers/payout_providers.dart';
 import '../../../../core/widgets/error_state.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/router/route_paths.dart';
@@ -18,6 +19,11 @@ class InstructorDashboardScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final instructorId = ref.watch(authStateProvider).uid ?? '';
     final coursesAsync = ref.watch(instructorCoursesProvider(instructorId));
+    final monthSales = ref.watch(salesThisMonthProvider).when(
+          data: (v) => '฿${v.toStringAsFixed(0)}',
+          loading: () => '…',
+          error: (_, __) => '–',
+        );
     return Scaffold(
       appBar: AppBar(title: const Text('แดชบอร์ดผู้สอน')),
       floatingActionButton: FloatingActionButton.extended(
@@ -43,7 +49,7 @@ class InstructorDashboardScreen extends ConsumerWidget {
                   const SizedBox(width: AppSpacing.sm),
                   _StatCard(label: 'นักเรียนรวม', value: '$totalStudents'),
                   const SizedBox(width: AppSpacing.sm),
-                  const _StatCard(label: 'ยอดขายเดือนนี้', value: '฿0'),
+                  _StatCard(label: 'ยอดขายเดือนนี้', value: monthSales),
                 ],
               ),
               const SizedBox(height: AppSpacing.xl),

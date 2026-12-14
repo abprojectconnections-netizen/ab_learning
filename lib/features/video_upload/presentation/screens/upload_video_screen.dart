@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/video_upload_repository.dart';
 import '../providers/video_upload_providers.dart';
+import '../../../marketplace/presentation/providers/course_providers.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_text_styles.dart';
@@ -69,10 +70,22 @@ class _UploadVideoScreenState extends ConsumerState<UploadVideoScreen> {
     }
   }
 
+  /// The lesson's title from the course being edited; the id until it loads.
+  String _lectureTitle() {
+    final course =
+        ref.watch(editableCourseProvider(widget.courseId)).valueOrNull;
+    for (final section in course?.sections ?? const []) {
+      for (final lecture in section.lectures) {
+        if (lecture.id == widget.lectureId) return lecture.title;
+      }
+    }
+    return 'บทเรียน ${widget.lectureId}';
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text('อัปโหลดวิดีโอ: บทเรียน ${widget.lectureId}')),
+      appBar: AppBar(title: Text('อัปโหลดวิดีโอ: ${_lectureTitle()}')),
       body: Padding(
         padding: const EdgeInsets.all(AppSpacing.xl),
         child: Column(

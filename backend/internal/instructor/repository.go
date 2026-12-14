@@ -5,12 +5,27 @@ import (
 	"errors"
 	"github.com/ablearning/api/internal/media"
 	"strings"
+	"time"
 )
 
 var (
 	ErrNotFound = errors.New("not found")
 	ErrBadRef   = errors.New("referenced record does not exist")
 )
+
+// businessTZ is Thailand time (UTC+7, no daylight saving): "this month" on
+// the instructor dashboard follows the calendar month there.
+var businessTZ = time.FixedZone("ICT", 7*60*60)
+
+// now is replaced in tests.
+var now = time.Now
+
+// businessMonthStart is the first instant of t's calendar month in Thailand,
+// in UTC to match the stored timestamps.
+func businessMonthStart(t time.Time) time.Time {
+	l := t.In(businessTZ)
+	return time.Date(l.Year(), l.Month(), 1, 0, 0, 0, 0, businessTZ).UTC()
+}
 
 type Repository struct{ db *sql.DB }
 
@@ -264,9 +279,10 @@ func (r *Repository) SubmitReadiness(courseID int64) (lessons int, videoMissing 
 
 func (r *Repository) Dashboard(instrID int64) (Dashboard, error) {
 	var d Dashboard
-	if err := r.db.QueryRow(`SELECT COALESCE(SUM(oi.price),0) FROM order_items oi
+	monthStart := businessMonthStart(now())
+	if err := r.db.QueryRow(`SELECT COALESCE(SUM(oi.price),0), COALESCE(SUM(IF(o.created_at >= ?, oi.price, 0)),0) FROM order_items oi
 		JOIN orders o ON o.id = oi.order_id AND o.status = 'paid'
-		JOIN courses c ON c.id = oi.course_id WHERE c.instructor_id = ?`, instrID).Scan(&d.RevenueTotal); err != nil {
+		JOIN courses c ON c.id = oi.course_id WHERE c.instructor_id = ?`, monthStart, instrID).Scan(&d.RevenueTotal, &d.RevenueMonth); err != nil {
 		return d, err
 	}
 	if err := r.db.QueryRow(`SELECT COUNT(*), COALESCE(SUM(status='published'),0),

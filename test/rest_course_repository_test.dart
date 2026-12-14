@@ -32,6 +32,7 @@ Map<String, dynamic> apiCourse({
       'discount_price': discount,
       'rating_avg': 4.5,
       'student_count': 12,
+      'rating_count': 7,
       'level': 'beginner',
       'status': status,
       'category': 'programming',
@@ -79,6 +80,7 @@ void main() {
     expect(courses[0].status, CourseStatus.published);
     expect(courses[0].avgRating, 4.5);
     expect(courses[0].totalStudents, 12);
+    expect(courses[0].totalReviews, 7);
     expect(courses[1].price, 700, reason: 'discount is the selling price');
     expect(courses[1].originalPrice, 1000);
   });

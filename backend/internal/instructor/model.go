@@ -82,6 +82,7 @@ type TopCourse struct {
 
 type Dashboard struct {
 	RevenueTotal     float64     `json:"revenue_total"`
+	RevenueMonth     float64     `json:"revenue_month"`
 	StudentsTotal    int         `json:"students_total"`
 	CoursesTotal     int         `json:"courses_total"`
 	CoursesPublished int         `json:"courses_published"`
