@@ -18,10 +18,23 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
   bool _sent = false;
   bool _loading = false;
 
+  String? _error;
+
   Future<void> _submit() async {
-    setState(() => _loading = true);
-    await ref.read(authRepositoryProvider).sendPasswordReset(_emailCtrl.text);
-    setState(() { _loading = false; _sent = true; });
+    final email = _emailCtrl.text.trim();
+    if (!email.contains('@')) {
+      setState(() => _error = 'กรุณากรอกอีเมลให้ถูกต้อง');
+      return;
+    }
+    setState(() { _loading = true; _error = null; });
+    try {
+      await ref.read(authRepositoryProvider).sendPasswordReset(email);
+      if (mounted) setState(() => _sent = true);
+    } catch (_) {
+      if (mounted) setState(() => _error = 'ส่งลิงก์ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   @override
@@ -34,11 +47,11 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
           child: Padding(
             padding: const EdgeInsets.all(AppSpacing.xl),
             child: _sent
-                ? Text('ส่งลิงก์รีเซ็ตรหัสผ่านไปที่อีเมล ${_emailCtrl.text} แล้ว กรุณาตรวจสอบกล่องจดหมาย', style: AppTextStyles.bodyMedium)
+                ? Text('ถ้ามีบัญชีที่ใช้อีเมล ${_emailCtrl.text.trim()} เราได้ส่งลิงก์ตั้งรหัสผ่านใหม่ไปแล้ว ลิงก์ใช้ได้ 1 ชั่วโมง กรุณาตรวจสอบกล่องจดหมาย (รวมถึงโฟลเดอร์สแปม)', style: AppTextStyles.bodyMedium)
                 : Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      AppFormField(label: 'อีเมลที่ใช้สมัคร', controller: _emailCtrl, type: AppFormFieldType.email),
+                      AppFormField(label: 'อีเมลที่ใช้สมัคร', controller: _emailCtrl, type: AppFormFieldType.email, errorText: _error),
                       const SizedBox(height: AppSpacing.lg),
                       AppButton(
                         label: 'ส่งลิงก์รีเซ็ตรหัสผ่าน',

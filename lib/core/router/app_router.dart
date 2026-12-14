@@ -12,6 +12,7 @@ import '../../features/search/presentation/screens/search_results_screen.dart';
 import '../../features/auth/presentation/screens/register_screen.dart';
 import '../../features/auth/presentation/screens/login_screen.dart';
 import '../../features/auth/presentation/screens/forgot_password_screen.dart';
+import '../../features/auth/presentation/screens/reset_password_screen.dart';
 import '../../features/certificate/presentation/screens/certificate_verify_screen.dart';
 import '../../features/profile/presentation/screens/profile_view_screen.dart';
 import '../../features/profile/presentation/screens/profile_edit_screen.dart';
@@ -110,6 +111,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
               path: RoutePaths.forgotPassword,
               builder: (c, s) => const ForgotPasswordScreen()),
+          // Opened from the reset email; works signed in or out.
+          GoRoute(
+              path: RoutePaths.resetPassword,
+              builder: (c, s) => ResetPasswordScreen(
+                  token: s.uri.queryParameters['token'] ?? '')),
           GoRoute(
               path: RoutePaths.certificateVerify,
               builder: (c, s) => const CertificateVerifyScreen()),

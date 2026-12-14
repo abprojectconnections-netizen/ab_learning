@@ -74,6 +74,18 @@ class FirebaseApiAuthRepository implements AuthRepository {
   Future<void> sendPasswordReset(String email) =>
       _firebase.sendPasswordReset(email.trim());
 
+  /// Passwords live in Firebase here: its own reset email links to a
+  /// Firebase-hosted page, so the app's reset screen is not used.
+  @override
+  Future<void> confirmPasswordReset({
+    required String token,
+    required String newPassword,
+  }) async {
+    throw const AuthFailure(
+        'บัญชีนี้รีเซ็ตรหัสผ่านผ่านลิงก์ในอีเมลจาก Firebase กรุณาใช้ลิงก์นั้น',
+        code: 'reset-via-firebase');
+  }
+
   Future<AppUser> _exchange(
     String idToken, {
     String? firstName,
