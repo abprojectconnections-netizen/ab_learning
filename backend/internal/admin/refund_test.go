@@ -41,6 +41,8 @@ func TestRefundThroughProviderRecordsProviderRefund(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow("pi_7"))
 	mock.ExpectExec("INSERT INTO refunds").WillReturnResult(sqlmock.NewResult(5, 1))
 	mock.ExpectExec("UPDATE orders SET status='refunded'").WithArgs(int64(50)).WillReturnResult(sqlmock.NewResult(0, 1))
+	// A full refund ends course access but keeps the enrollment row.
+	mock.ExpectExec("UPDATE enrollments e .*SET e.status = 'dropped'").WithArgs(int64(50)).WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("INSERT INTO audit_logs").WillReturnResult(sqlmock.NewResult(1, 1))
 	mock.ExpectCommit()
 
@@ -89,5 +91,28 @@ func TestRefundWithoutProviderPaymentIsRefused(t *testing.T) {
 	}
 	if f.gotID != "" {
 		t.Fatal("provider must not be called")
+	}
+}
+
+// A partial refund keeps the order paid and the learner keeps course access:
+// no order or enrollment update runs.
+func TestPartialRefundKeepsCourseAccess(t *testing.T) {
+	db, mock, _ := sqlmock.New()
+	defer db.Close()
+	expectRefundable(mock) // paid 700, already refunded 200
+	mock.ExpectExec("INSERT INTO refunds").WillReturnResult(sqlmock.NewResult(6, 1))
+	mock.ExpectExec("INSERT INTO audit_logs").WillReturnResult(sqlmock.NewResult(1, 1))
+	mock.ExpectCommit()
+
+	amount := 100.0
+	res, err := NewService(NewRepository(db)).Refund(60, 1, RefundRequest{Amount: &amount, Reason: "goodwill"})
+	if err != nil {
+		t.Fatalf("Refund: %v", err)
+	}
+	if res.OrderStatus != "paid" || res.TotalRefunded != 300 {
+		t.Fatalf("result: %+v", res)
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
 	}
 }

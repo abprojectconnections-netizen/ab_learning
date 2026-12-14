@@ -71,7 +71,7 @@ func (repo *Repository) Recommended(ctx context.Context, userID int64, limit int
 		JOIN users ins_u ON ins_u.id = ins.user_id
 		LEFT JOIN profiles p ON p.user_id = ins_u.id
 		WHERE c.status = 'published'
-		  AND c.id NOT IN (SELECT course_id FROM enrollments WHERE user_id = ?)
+		  AND c.id NOT IN (SELECT course_id FROM enrollments WHERE user_id = ? AND status <> 'dropped')
 		ORDER BY c.rating_avg DESC, c.student_count DESC
 		LIMIT ?
 	`, userID, limit)
@@ -137,7 +137,7 @@ func (repo *Repository) UpcomingLive(ctx context.Context, limit int) ([]LiveSumm
 func (repo *Repository) CareerPathProgress(ctx context.Context, userID int64) (float64, error) {
 	var avg sql.NullFloat64
 	err := repo.db.QueryRowContext(ctx, `
-		SELECT AVG(progress_pct) FROM enrollments WHERE user_id = ?
+		SELECT AVG(progress_pct) FROM enrollments WHERE user_id = ? AND status <> 'dropped'
 	`, userID).Scan(&avg)
 	if err != nil {
 		return 0, fmt.Errorf("career path progress: %w", err)

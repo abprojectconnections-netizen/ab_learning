@@ -442,6 +442,16 @@ func (r *Repository) Refund(paymentID, adminID int64, req RefundRequest, refunde
 		if _, err := tx.Exec(`UPDATE orders SET status='refunded' WHERE id = ?`, orderID); err != nil {
 			return RefundResult{}, err
 		}
+		// A full refund ends access to the order's courses. The enrollment is
+		// kept as 'dropped' so progress and certificates are not lost and a
+		// new purchase reactivates it. Partial refunds keep access.
+		if _, err := tx.Exec(`UPDATE enrollments e
+			JOIN orders o ON o.user_id = e.user_id
+			JOIN order_items oi ON oi.order_id = o.id AND oi.course_id = e.course_id
+			SET e.status = 'dropped'
+			WHERE o.id = ? AND e.status <> 'dropped'`, orderID); err != nil {
+			return RefundResult{}, err
+		}
 	}
 	if err := audit(tx, adminID, "payment.refund", "payment", paymentID, map[string]any{"amount": refund, "reason": req.Reason, "provider_refund_id": providerRefundID}); err != nil {
 		return RefundResult{}, err

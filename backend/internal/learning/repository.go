@@ -109,7 +109,7 @@ func (r *Repository) FindEnrollmentByUserAndCourse(ctx context.Context, userID, 
 	row := r.db.QueryRowContext(ctx, `
 		SELECT `+enrollmentCols+`
 		FROM enrollments e
-		WHERE e.user_id = ? AND e.course_id = ?
+		WHERE e.user_id = ? AND e.course_id = ? AND e.status <> 'dropped'
 		LIMIT 1
 	`, userID, courseID)
 	return scanEnrollment(row)
@@ -166,7 +166,7 @@ func (r *Repository) ListEnrolledCourses(ctx context.Context, userID int64) ([]E
 		JOIN instructors ins ON ins.id = c.instructor_id
 		JOIN users ins_u ON ins_u.id = ins.user_id
 		LEFT JOIN profiles p ON p.user_id = ins_u.id
-		WHERE e.user_id = ?
+		WHERE e.user_id = ? AND e.status <> 'dropped'
 		ORDER BY e.enrolled_at DESC
 	`, userID)
 	if err != nil {

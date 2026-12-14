@@ -48,7 +48,7 @@ func TestIsEnrolledReturnsFalseWhenEnrollmentIsMissing(t *testing.T) {
 
 	query := `SELECT ` + enrollmentCols + `
 		FROM enrollments e
-		WHERE e.user_id = ? AND e.course_id = ?
+		WHERE e.user_id = ? AND e.course_id = ? AND e.status <> 'dropped'
 		LIMIT 1
 	`
 	mock.ExpectQuery(regexp.QuoteMeta(query)).WithArgs(int64(9), int64(3)).

@@ -50,7 +50,7 @@ func TestApplyEventSucceededFulfilsOrderAndEnrolls(t *testing.T) {
 	expectPayment(mock, "pending")
 	mock.ExpectExec("UPDATE payments SET status = 'success'").WithArgs(sqlmock.AnyArg(), int64(3)).WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("UPDATE orders SET status = 'paid'").WithArgs(int64(4)).WillReturnResult(sqlmock.NewResult(0, 1))
-	mock.ExpectExec("INSERT IGNORE INTO enrollments").WithArgs(int64(4)).WillReturnResult(sqlmock.NewResult(0, 2))
+	mock.ExpectExec("INSERT INTO enrollments .* ON DUPLICATE KEY UPDATE status = IF\\(enrollments.status = 'dropped'").WithArgs(int64(4)).WillReturnResult(sqlmock.NewResult(0, 2))
 	expectEventDone(mock)
 
 	out, err := r.ApplyEvent(context.Background(), "sandbox", evt("payment.succeeded", 10050), []byte(`{}`))
