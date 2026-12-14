@@ -17,6 +17,11 @@ class CertificateCard extends StatelessWidget {
   final double? progressPercent; // ใช้เมื่อ state = locked
   final VoidCallback? onDownload;
 
+  /// Overrides the download button text and icon, e.g. when the action copies
+  /// the verification code instead of exporting a PDF.
+  final String? actionLabel;
+  final IconData? actionIcon;
+
   const CertificateCard({
     super.key,
     required this.courseTitle,
@@ -26,6 +31,8 @@ class CertificateCard extends StatelessWidget {
     required this.state,
     this.progressPercent,
     this.onDownload,
+    this.actionLabel,
+    this.actionIcon,
   });
 
   @override
@@ -57,13 +64,13 @@ class CertificateCard extends StatelessWidget {
               const SizedBox(height: AppSpacing.sm),
               Text('เรียนอีก ${(100 - (progressPercent ?? 0)).toStringAsFixed(0)}% เพื่อรับใบนี้', style: AppTextStyles.caption),
             ] else ...[
-              if (learnerName != null) Text('ออกให้: $learnerName', style: AppTextStyles.bodyMedium),
+              if (learnerName?.trim().isNotEmpty ?? false) Text('ออกให้: $learnerName', style: AppTextStyles.bodyMedium),
               if (issuedAt != null) Text('วันที่: ${issuedAt!.day}/${issuedAt!.month}/${issuedAt!.year}', style: AppTextStyles.caption),
               if (verificationCode != null) Text('รหัส: $verificationCode', style: AppTextStyles.caption),
               const SizedBox(height: AppSpacing.md),
               AppButton(
-                label: state == CertificateCardState.downloaded ? 'ดาวน์โหลดอีกครั้ง' : 'ดาวน์โหลด PDF',
-                icon: Icons.download,
+                label: actionLabel ?? (state == CertificateCardState.downloaded ? 'ดาวน์โหลดอีกครั้ง' : 'ดาวน์โหลด PDF'),
+                icon: actionIcon ?? Icons.download,
                 variant: AppButtonVariant.secondary,
                 onPressed: onDownload,
               ),

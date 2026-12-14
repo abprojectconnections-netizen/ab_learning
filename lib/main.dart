@@ -1,5 +1,6 @@
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -109,6 +110,12 @@ Future<void> main() async {
     // ------------------------------------------------
     // 4. Run Application
     // ------------------------------------------------
+
+    // Browser E2E tests read the semantics tree, which Flutter web only
+    // builds when assistive technology asks for it.
+    if (const bool.fromEnvironment('E2E_SEMANTICS')) {
+      SemanticsBinding.instance.ensureSemantics();
+    }
 
     runApp(
       ProviderScope(

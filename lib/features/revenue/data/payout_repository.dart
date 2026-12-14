@@ -10,6 +10,9 @@ abstract class PayoutRepository {
   Future<void> requestPayout(double amount);
   Future<List<PayoutModel>> getPayoutHistory();
   Future<List<SalesRecord>> getSalesRecords();
+
+  /// Paid sales of the instructor's courses in the current calendar month.
+  Future<double> salesThisMonth();
 }
 
 class FirebasePayoutRepository implements PayoutRepository {
@@ -94,5 +97,16 @@ class FirebasePayoutRepository implements PayoutRepository {
         },
       );
     }).toList();
+  }
+
+  @override
+  Future<double> salesThisMonth() async {
+    final now = DateTime.now();
+    final start = DateTime(now.year, now.month);
+    final sales = await getSalesRecords();
+    return sales
+        .where((s) =>
+            s.status == OrderStatusLite.paid && !s.date.isBefore(start))
+        .fold<double>(0, (total, s) => total + s.amount);
   }
 }

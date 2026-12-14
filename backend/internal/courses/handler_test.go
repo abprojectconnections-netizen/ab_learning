@@ -12,7 +12,7 @@ import (
 
 var catalogCols = []string{
 	"id", "title", "slug", "description", "thumbnail_url", "price", "discount_price",
-	"rating_avg", "student_count", "level", "status", "category", "instructor_id", "instructor_name",
+	"rating_avg", "rating_count", "student_count", "level", "status", "category", "instructor_id", "instructor_name",
 }
 
 func catalogMux(t *testing.T) (*http.ServeMux, sqlmock.Sqlmock) {
@@ -40,7 +40,7 @@ func browse(mux *http.ServeMux, path string) *httptest.ResponseRecorder {
 
 func publishedCourse() *sqlmock.Rows {
 	return sqlmock.NewRows(catalogCols).
-		AddRow(1, "Go Backend", "go-backend", "desc", "", 990.0, 790.0, 4.8, 120, "beginner", "published", "programming", 7, "Alex")
+		AddRow(1, "Go Backend", "go-backend", "desc", "", 990.0, 790.0, 4.8, 37, 120, "beginner", "published", "programming", 7, "Alex")
 }
 
 func TestCatalogListFiltersAndPaging(t *testing.T) {
@@ -49,7 +49,7 @@ func TestCatalogListFiltersAndPaging(t *testing.T) {
 		WithArgs("programming", "beginner", "%go%", "%go%", 10, 10).
 		WillReturnRows(publishedCourse())
 	rec := browse(mux, "/api/v1/courses?category=programming&level=beginner&q=+go+&limit=10&page=2")
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"discount_price":790`) {
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"discount_price":790`) || !strings.Contains(rec.Body.String(), `"rating_count":37`) {
 		t.Fatalf("status %d body %s", rec.Code, rec.Body.String())
 	}
 	// /search is the same listing.

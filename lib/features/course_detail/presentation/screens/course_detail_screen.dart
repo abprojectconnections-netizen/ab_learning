@@ -88,7 +88,11 @@ class CourseDetailScreen extends ConsumerWidget {
                                 const SizedBox(width: 24),
                                 const Icon(Icons.star_rounded, size: 18, color: Colors.amber),
                                 const SizedBox(width: 2),
-                                Text('${course.avgRating.toStringAsFixed(1)} (รีวิวเพียบ)', style: AppTextStyles.bodyMedium),
+                                Text(
+                                    course.totalReviews > 0
+                                        ? '${course.avgRating.toStringAsFixed(1)} (${course.totalReviews} รีวิว)'
+                                        : 'ยังไม่มีรีวิว',
+                                    style: AppTextStyles.bodyMedium),
                               ],
                             ),
                             const Divider(height: 48),

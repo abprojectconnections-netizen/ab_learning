@@ -33,6 +33,13 @@ http.Response json(Object body, [int status = 200]) => http.Response(
 }
 
 void main() {
+  test('sales this month comes from the instructor dashboard', () async {
+    final (repo, log) = harness((r) async =>
+        json({'revenue_total': 4200, 'revenue_month': 790}));
+    expect(await repo.salesThisMonth(), 790);
+    expect(log.single.url.path, '/api/v1/instructor/dashboard');
+  });
+
   test('summary maps server-computed amounts', () async {
     final (repo, log) = harness((r) async => json({
           'gross': 5000,

@@ -72,4 +72,13 @@ class RestPayoutRepository implements PayoutRepository {
             ))
         .toList();
   }
+
+  /// Computed by the API (calendar month in Thailand time).
+  @override
+  Future<double> salesThisMonth() async {
+    final d = jsonDecode(
+            (await _api.get('/api/v1/instructor/dashboard')).body)
+        as Map<String, dynamic>;
+    return (d['revenue_month'] as num?)?.toDouble() ?? 0;
+  }
 }

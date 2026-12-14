@@ -37,6 +37,8 @@ class MyCertificatesScreen extends ConsumerWidget {
                     verificationCode: cert.verificationCode,
                     state: CertificateCardState.ready,
                     // PDF export is not implemented; share the verifiable code.
+                    actionLabel: 'คัดลอกรหัสตรวจสอบ',
+                    actionIcon: Icons.copy_outlined,
                     onDownload: () async {
                       await Clipboard.setData(ClipboardData(text: cert.verificationCode));
                       if (context.mounted) {

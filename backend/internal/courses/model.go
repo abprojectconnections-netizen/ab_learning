@@ -16,6 +16,7 @@ type Course struct {
 	Price         float64       `json:"price"`
 	DiscountPrice *float64      `json:"discount_price"`
 	RatingAvg     float64       `json:"rating_avg"`
+	RatingCount   int           `json:"rating_count"`
 	StudentCount  int           `json:"student_count"`
 	Level         string        `json:"level"`
 	Status        string        `json:"status"`

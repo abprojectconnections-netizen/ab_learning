@@ -19,8 +19,8 @@ func TestListTrimsQueryAndReturnsCatalogItems(t *testing.T) {
 		WithArgs("%Go%", "%Go%", 20, 0).
 		WillReturnRows(sqlmock.NewRows([]string{
 			"id", "title", "slug", "description", "thumbnail_url", "price", "discount_price",
-			"rating_avg", "student_count", "level", "status", "category", "instructor_id", "instructor_name",
-		}).AddRow(1, "Go Backend", "go-backend", "Course description", "", 25.0, nil, 4.8, 120, "beginner", "published", "engineering", 7, "Alex"))
+			"rating_avg", "rating_count", "student_count", "level", "status", "category", "instructor_id", "instructor_name",
+		}).AddRow(1, "Go Backend", "go-backend", "Course description", "", 25.0, nil, 4.8, 37, 120, "beginner", "published", "engineering", 7, "Alex"))
 
 	service := NewService(NewRepository(db))
 	items, err := service.List(ListFilter{Query: " Go ", Limit: 20})
@@ -45,7 +45,7 @@ func TestGetReturnsNotFoundForMissingCourse(t *testing.T) {
 	mock.ExpectQuery(regexp.QuoteMeta(courseSelect + " WHERE c.id = ? AND c.status = 'published'")).
 		WithArgs(int64(404)).WillReturnRows(sqlmock.NewRows([]string{
 		"id", "title", "slug", "description", "thumbnail_url", "price", "discount_price",
-		"rating_avg", "student_count", "level", "status", "category", "instructor_id", "instructor_name",
+		"rating_avg", "rating_count", "student_count", "level", "status", "category", "instructor_id", "instructor_name",
 	}))
 
 	service := NewService(NewRepository(db))

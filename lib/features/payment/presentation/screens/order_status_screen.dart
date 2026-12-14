@@ -2,6 +2,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import '../../../../core/router/route_paths.dart';
 import '../providers/order_providers.dart';
 import '../../../../core/config/api_config.dart';
 import '../../../../core/network/api_exception.dart';
@@ -110,6 +112,18 @@ class _OrderStatusScreenState extends ConsumerState<OrderStatusScreen> {
                           onPressed: _paying ? null : () => _simulate(false),
                           child: const Text('ชำระเงินไม่สำเร็จ')),
                     ]),
+                  ],
+                  if (order.status == OrderStatus.paid) ...[
+                    const SizedBox(height: AppSpacing.lg),
+                    FilledButton.icon(
+                        onPressed: () => context.go(RoutePaths.myCourses),
+                        icon: const Icon(Icons.play_circle_outline),
+                        label: const Text('ไปที่การเรียนของฉัน')),
+                  ] else if (order.status != OrderStatus.pending) ...[
+                    const SizedBox(height: AppSpacing.lg),
+                    OutlinedButton(
+                        onPressed: () => context.go(RoutePaths.home),
+                        child: const Text('กลับไปเลือกคอร์ส')),
                   ],
                 ],
               ),

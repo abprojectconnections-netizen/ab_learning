@@ -119,8 +119,11 @@ func TestPendingInstructorIsForbidden(t *testing.T) {
 func TestInstructorDashboard(t *testing.T) {
 	f := newFlow(t)
 	f.instructor()
-	f.mock.ExpectQuery(`SELECT COALESCE\(SUM\(oi.price\),0\) FROM order_items`).WithArgs(int64(50)).
-		WillReturnRows(sqlmock.NewRows([]string{"s"}).AddRow(4200.0))
+	now = func() time.Time { return time.Date(2026, 11, 30, 18, 0, 0, 0, time.UTC) } // 1 Dec 01:00 in Thailand
+	t.Cleanup(func() { now = time.Now })
+	f.mock.ExpectQuery(`SELECT COALESCE\(SUM\(oi.price\),0\), COALESCE\(SUM\(IF\(o.created_at >= \?`).
+		WithArgs(time.Date(2026, 11, 30, 17, 0, 0, 0, time.UTC), int64(50)).
+		WillReturnRows(sqlmock.NewRows([]string{"s", "m"}).AddRow(4200.0, 790.0))
 	f.mock.ExpectQuery(`FROM courses WHERE instructor_id = \?`).WithArgs(int64(50)).
 		WillReturnRows(sqlmock.NewRows([]string{"a", "b", "c", "d"}).AddRow(3, 2, 40, 4.5))
 	f.mock.ExpectQuery(`AVG\(e.progress_pct\)`).WithArgs(int64(50)).
@@ -133,7 +136,7 @@ func TestInstructorDashboard(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &d); err != nil {
 		t.Fatal(err)
 	}
-	if d.RevenueTotal != 4200 || d.CoursesPublished != 2 || d.CompletionAvgPct != 37.5 || len(d.TopCourses) != 1 {
+	if d.RevenueTotal != 4200 || d.RevenueMonth != 790 || d.CoursesPublished != 2 || d.CompletionAvgPct != 37.5 || len(d.TopCourses) != 1 {
 		t.Fatalf("unexpected dashboard: %+v", d)
 	}
 }
