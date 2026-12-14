@@ -133,8 +133,14 @@ func (c Config) Validate() error {
 	if c.SeedDev {
 		return fmt.Errorf("SEED_DEV must be disabled in staging and production")
 	}
-	if c.CORSAllowOrigin == "" || c.CORSAllowOrigin == "*" {
+	origins := splitList(c.CORSAllowOrigin)
+	if len(origins) == 0 {
 		return fmt.Errorf("CORS_ALLOW_ORIGIN must be an explicit origin in staging and production")
+	}
+	for _, o := range origins {
+		if o == "*" || !strings.HasPrefix(o, "https://") {
+			return fmt.Errorf("CORS_ALLOW_ORIGIN must list explicit https:// origins in staging and production (got %q)", o)
+		}
 	}
 	return nil
 }

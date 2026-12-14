@@ -98,6 +98,6 @@ uploads are stored on the VM disk (backed up), not object storage.
 
 ## 7. Production
 
-Production uses the same stack with its own `.env`, `APP_ENV=production`
-(no sandbox pay, no seed). It is **not** deployed, and live payments are
-**not** enabled, until explicitly approved. See `docs/release_checklist.md`.
+Production uses the same stack with its own `.env` (`APP_ENV=production`, `SANDBOX_PAY_ENABLED=false`;
+the API refuses seed data and sandbox pay there). It is **not** deployed, and live payments are
+**not** enabled, until explicitly approved. See [production.md](production.md).

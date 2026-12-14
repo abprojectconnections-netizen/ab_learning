@@ -149,3 +149,34 @@ func TestRequirePermission(t *testing.T) {
 		t.Errorf("anonymous: status %d, want 401", got)
 	}
 }
+
+func TestCommonCORSAllowsIdempotencyKey(t *testing.T) {
+	h := Common("https://app.example.test", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	req := httptest.NewRequest(http.MethodOptions, "/api/v1/checkout", nil)
+	req.Header.Set("Origin", "https://app.example.test")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if !strings.Contains(rec.Header().Get("Access-Control-Allow-Headers"), "Idempotency-Key") {
+		t.Fatalf("checkout sends Idempotency-Key; allowed headers = %q", rec.Header().Get("Access-Control-Allow-Headers"))
+	}
+}
+
+func TestCommonCORSOriginList(t *testing.T) {
+	h := Common("https://app.example.test, https://admin.example.test", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	for origin, want := range map[string]string{
+		"https://admin.example.test": "https://admin.example.test",
+		"https://app.example.test":   "https://app.example.test",
+		"https://evil.example.test":  "",
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/x", nil)
+		req.Header.Set("Origin", origin)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if got := rec.Header().Get("Access-Control-Allow-Origin"); got != want {
+			t.Errorf("Origin %s: Allow-Origin = %q, want %q", origin, got, want)
+		}
+		if rec.Header().Get("Vary") != "Origin" {
+			t.Errorf("Origin %s: responses that depend on Origin must send Vary: Origin", origin)
+		}
+	}
+}

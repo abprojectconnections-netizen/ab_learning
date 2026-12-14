@@ -1,0 +1,78 @@
+# Production readiness
+
+Status: **not deployed.** Production deploy and live payments both need AB's
+explicit approval, given after staging sign-off. This page lists what is ready,
+what blocks go-live, and the go-live steps. Nothing here has been run against
+production.
+
+## 1. What is ready
+
+| Area | State | Where |
+|---|---|---|
+| Stack | Same Docker stack as staging (MySQL 8, API, Caddy HTTPS, nightly backups) | `deploy/staging/`, [staging.md](staging.md) |
+| Config guard | With `APP_ENV=production` the API refuses to start on: a short `JWT_SECRET` or webhook secret, missing `DB_DSN`, `SEED_DEV=true`, `SANDBOX_PAY_ENABLED=true`, a Firebase auth emulator, or a CORS origin that is not an explicit `https://` origin | `backend/internal/config` |
+| Payments | Test mode only: `PAYMENT_MODE` must be `sandbox`, and Stripe keys must be `sk_test_`/`rk_test_`. Live keys are refused in code | `config.Validate` |
+| Seed | `cmd/seed` refuses production. The first super admin comes from `bootstrap-admin.sh`, which refuses once any super admin exists | `backend/cmd/seed`, `backend/cmd/bootstrap-admin` |
+| Migrations | Versioned, applied at API start, tested on MySQL 8 in CI | `backend/db/migrations` |
+| Health | `GET /api/v1/health` returns 200 only when MySQL answers | `cmd/api/main.go` |
+| Backups | Nightly dump + uploads, `backup-now.sh`, `restore.sh` | `deploy/staging/` |
+| Rollback | `./deploy.sh <previous release tag>` | [staging.md](staging.md) §3 |
+| Tests | Go coverage gate 80%, Flutter tests, OpenAPI drift test, govulncheck/gosec/npm audit, browser E2E walk (`e2e/`), k6 load test (`perf/`) | CI, repo |
+| Load | 100 concurrent users locally: 681 req/s, read p95 20 ms, 0% errors | [perf/README.md](../perf/README.md) |
+
+## 2. Blocking before go-live
+
+1. **Staging sign-off.** Deploy staging (needs a Linux VM + DNS name) and pass
+   the acceptance checklist in [staging.md](staging.md) §6.
+2. **Live payments decision.** The code refuses live Stripe keys. Going live
+   needs a reviewed change to allow `sk_live_` keys only when
+   `APP_ENV=production`, plus a live webhook secret. This is a separate PR, made
+   only after AB approves it in writing.
+3. **Password-reset e-mail.** No mail provider is wired up. Reset tokens are
+   only logged in dev, so production users cannot reset passwords yet.
+4. **Domain, TLS and secrets.** Generate production secrets with
+   `init-env.sh` on the server. Never reuse staging secrets. Keep `.env` out
+   of git.
+
+## 3. Known limits (acceptable for launch, revisit with growth)
+
+- Rate limiting is per API process (in memory). That is fine for one API
+  container, but more instances need a shared store (e.g. Redis).
+- Uploads live on the server disk (backed up), not object storage.
+- `GET /admin/dashboard` sums all orders per request (~100 ms with 150k orders).
+- The Flutter app can still use Firebase as a fallback backend. Decide whether
+  to remove it once the Go API is accepted.
+
+## 4. Go-live steps (after approval)
+
+On a fresh VM, in `deploy/staging/` (the same files):
+
+1. `./init-env.sh <domain>`, then set in `.env`:
+   - `APP_ENV=production`
+   - `SANDBOX_PAY_ENABLED=false`
+   - `STAGING_DOMAIN=<production domain>`
+   - payment settings agreed in §2.2
+   - `CORS_ALLOW_ORIGIN` only if the web app is served from another origin
+2. `./deploy.sh`. It builds, migrates, starts and smoke tests. Then create the
+   first super admin with `./bootstrap-admin.sh <owner e-mail>`. It prompts for
+   the password and refuses once any super admin exists. Do not load demo data;
+   `ab-seed` refuses production.
+3. Check:
+   - `/api/v1/health` returns 200
+   - sign in as super admin
+   - `docker compose logs api` shows no errors
+   - `backup-now.sh` produces a dump, and `restore.sh` restores it into a scratch database
+4. Point the uptime monitor at `/api/v1/health` and set an alert e-mail.
+5. Keep the previous release tag noted for `./deploy.sh <tag>` rollback.
+
+## 5. Checklist (project standard §12)
+
+- [ ] Staging acceptance passed and signed off
+- [ ] Production `.env` reviewed: secrets generated on the server, `APP_ENV=production`
+- [ ] Migrations verified on a copy of production-like data
+- [ ] Production credentials stored outside git, with access limited to operators
+- [ ] Backup taken and restore verified on the production VM
+- [ ] Security config verified: HTTPS only, CORS origins, no seed/sandbox flags (the API refuses them anyway)
+- [ ] Payment gateway configuration approved; live mode enabled only by explicit approval
+- [ ] Rollback rehearsed with the previous release tag
+- [ ] Health monitor and alerts active

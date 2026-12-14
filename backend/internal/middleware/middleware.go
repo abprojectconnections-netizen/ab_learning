@@ -108,11 +108,39 @@ type statusWriter struct {
 
 func (s *statusWriter) WriteHeader(c int) { s.status = c; s.ResponseWriter.WriteHeader(c) }
 
+// corsAllowedHeaders are the request headers the app sends cross-origin.
+// Idempotency-Key is required by POST /checkout; without it here browsers
+// block the checkout preflight when the web app and API are on different
+// origins.
+const corsAllowedHeaders = "Authorization, Content-Type, Idempotency-Key"
+
 // Common wraps the mux with CORS, panic recovery and request logging.
-func Common(allowOrigin string, next http.Handler) http.Handler {
+// allowOrigins is one origin, "*", or a comma-separated list; with a list the
+// request's Origin is echoed back only when it is in the list.
+func Common(allowOrigins string, next http.Handler) http.Handler {
+	origins := map[string]bool{}
+	for _, o := range strings.Split(allowOrigins, ",") {
+		if o = strings.TrimSpace(o); o != "" {
+			origins[o] = true
+		}
+	}
+	single := ""
+	if len(origins) == 1 {
+		for o := range origins {
+			single = o
+		}
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Access-Control-Allow-Origin", allowOrigin)
-		w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
+		switch origin := r.Header.Get("Origin"); {
+		case single != "":
+			w.Header().Set("Access-Control-Allow-Origin", single)
+		case origins[origin]:
+			w.Header().Set("Access-Control-Allow-Origin", origin)
+			w.Header().Add("Vary", "Origin")
+		default:
+			w.Header().Add("Vary", "Origin")
+		}
+		w.Header().Set("Access-Control-Allow-Headers", corsAllowedHeaders)
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
