@@ -17,6 +17,11 @@ func TestValidateRequiresProductionSecretsAndOrigins(t *testing.T) {
 	if err := valid.Validate(); err != nil {
 		t.Fatalf("valid production config rejected: %v", err)
 	}
+	two := valid
+	two.CORSAllowOrigin = "https://app.example.com, https://admin.example.com"
+	if err := two.Validate(); err != nil {
+		t.Fatalf("a list of https origins must be accepted: %v", err)
+	}
 
 	tests := []struct {
 		name   string
@@ -27,6 +32,8 @@ func TestValidateRequiresProductionSecretsAndOrigins(t *testing.T) {
 		{"seed data enabled", func(c *Config) { c.SeedDev = true }},
 		{"wildcard CORS", func(c *Config) { c.CORSAllowOrigin = "*" }},
 		{"missing CORS origin", func(c *Config) { c.CORSAllowOrigin = "" }},
+		{"plain http CORS origin", func(c *Config) { c.CORSAllowOrigin = "http://app.example.com" }},
+		{"wildcard in a CORS list", func(c *Config) { c.CORSAllowOrigin = "https://app.example.com, *" }},
 		{"live payment mode", func(c *Config) { c.PaymentMode = "live" }},
 		{"short payment webhook secret", func(c *Config) { c.PaymentWebhookSecret = "short" }},
 		{"firebase auth emulator", func(c *Config) { c.FirebaseAuthEmulatorHost = "127.0.0.1:9099" }},

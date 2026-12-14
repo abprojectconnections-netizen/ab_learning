@@ -36,7 +36,7 @@ services:
       mysql:
         condition: service_healthy
     environment:
-      APP_ENV: staging
+      APP_ENV: ${APP_ENV:-staging}
       PORT: "8080"
       DB_DSN: "${MYSQL_USER:-ablearning}:${MYSQL_PASSWORD}@tcp(mysql:3306)/${MYSQL_DATABASE:-ablearning}?parseTime=true&charset=utf8mb4&loc=UTC"
       JWT_SECRET: ${JWT_SECRET:?run ./init-env.sh}

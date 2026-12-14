@@ -13,7 +13,9 @@ COPY . .
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
     go build -ldflags="-s -w" -o /app/ab-api ./cmd/api && \
     CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
-    go build -ldflags="-s -w" -o /app/ab-seed ./cmd/seed
+    go build -ldflags="-s -w" -o /app/ab-seed ./cmd/seed && \
+    CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+    go build -ldflags="-s -w" -o /app/ab-bootstrap-admin ./cmd/bootstrap-admin
 
 FROM alpine:3.21
 
@@ -23,6 +25,7 @@ WORKDIR /app
 
 COPY --from=builder /app/ab-api /usr/local/bin/ab-api
 COPY --from=builder /app/ab-seed /usr/local/bin/ab-seed
+COPY --from=builder /app/ab-bootstrap-admin /usr/local/bin/ab-bootstrap-admin
 COPY --from=builder /src/db/migrations /app/db/migrations
 COPY --from=builder /src/db/seed /app/db/seed
 
