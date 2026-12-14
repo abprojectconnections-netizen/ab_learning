@@ -63,9 +63,12 @@ func (repo *Repository) ContinueLearning(ctx context.Context, userID int64, limi
 
 // Recommended returns published courses the learner hasn't already
 // enrolled in, ranked by rating — screen 08's "Recommended for you" rail.
+// STRAIGHT_JOIN keeps courses as the driving table so MySQL reads
+// idx_courses_status_rating in order and stops after `limit` rows; left to
+// itself it started from instructors and sorted every published course.
 func (repo *Repository) Recommended(ctx context.Context, userID int64, limit int) ([]CourseSummary, error) {
 	rows, err := repo.db.QueryContext(ctx, `
-		SELECT c.id, c.title, COALESCE(p.first_name, ins_u.email, ''), c.price, c.discount_price, c.rating_avg
+		SELECT STRAIGHT_JOIN c.id, c.title, COALESCE(p.first_name, ins_u.email, ''), c.price, c.discount_price, c.rating_avg
 		FROM courses c
 		JOIN instructors ins ON ins.id = c.instructor_id
 		JOIN users ins_u ON ins_u.id = ins.user_id
