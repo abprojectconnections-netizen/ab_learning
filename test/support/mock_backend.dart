@@ -124,6 +124,12 @@ class MockAuthRepository implements AuthRepository {
   Future<void> sendPasswordReset(String email) async {
     await Future.delayed(const Duration(milliseconds: 300));
   }
+
+  @override
+  Future<void> confirmPasswordReset({
+    required String token,
+    required String newPassword,
+  }) async {}
 }
 
 class MockCourseRepository implements CourseRepository {

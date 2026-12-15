@@ -68,4 +68,12 @@ class FirebaseAuthRepository implements AuthRepository {
   @override
   Future<void> sendPasswordReset(String email) =>
       _auth.sendPasswordResetEmail(email: email);
+
+  /// [token] is the oobCode from Firebase's reset email.
+  @override
+  Future<void> confirmPasswordReset({
+    required String token,
+    required String newPassword,
+  }) =>
+      _auth.confirmPasswordReset(code: token, newPassword: newPassword);
 }

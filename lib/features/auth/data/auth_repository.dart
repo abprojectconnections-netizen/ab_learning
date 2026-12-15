@@ -12,4 +12,12 @@ abstract class AuthRepository {
   });
   Future<void> signOut();
   Future<void> sendPasswordReset(String email);
+
+  /// Sets a new password with the token from a password-reset email.
+  /// Throws [AuthFailure] when the link is invalid/expired or the password
+  /// is too weak.
+  Future<void> confirmPasswordReset({
+    required String token,
+    required String newPassword,
+  });
 }

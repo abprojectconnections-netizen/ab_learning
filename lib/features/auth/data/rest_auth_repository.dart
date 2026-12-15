@@ -8,6 +8,7 @@ import 'dart:convert';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/storage/token_storage.dart';
+import '../domain/auth_failure.dart';
 import '../domain/user_model.dart';
 import 'auth_repository.dart';
 
@@ -142,6 +143,31 @@ class RestAuthRepository implements AuthRepository {
       body: {'email': email.trim()},
       authenticated: false,
     );
+  }
+
+  @override
+  Future<void> confirmPasswordReset({
+    required String token,
+    required String newPassword,
+  }) async {
+    try {
+      await _api.post(
+        '/api/v1/auth/password/reset',
+        body: {'token': token.trim(), 'new_password': newPassword},
+        authenticated: false,
+      );
+    } on ApiException catch (e) {
+      if (e.statusCode == 400) {
+        throw const AuthFailure(
+            'ลิงก์รีเซ็ตรหัสผ่านไม่ถูกต้องหรือหมดอายุแล้ว กรุณาขอลิงก์ใหม่',
+            code: 'invalid-reset-token');
+      }
+      if (e.statusCode == 422) {
+        throw const AuthFailure('รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร',
+            code: 'weak-password');
+      }
+      rethrow;
+    }
   }
 
   Future<AppUser> _startSession(String body) async {

@@ -13,6 +13,10 @@ func TestValidateRequiresProductionSecretsAndOrigins(t *testing.T) {
 		RateLimitWindowSec:   60,
 		PaymentMode:          "sandbox",
 		PaymentWebhookSecret: "01234567890123456789012345678901",
+		SMTPHost:             "smtp.example.com",
+		SMTPFrom:             "AB Learning <no-reply@example.com>",
+		SMTPTLS:              "starttls",
+		AppPublicURL:         "https://app.example.com",
 	}
 	if err := valid.Validate(); err != nil {
 		t.Fatalf("valid production config rejected: %v", err)
@@ -38,6 +42,12 @@ func TestValidateRequiresProductionSecretsAndOrigins(t *testing.T) {
 		{"short payment webhook secret", func(c *Config) { c.PaymentWebhookSecret = "short" }},
 		{"firebase auth emulator", func(c *Config) { c.FirebaseAuthEmulatorHost = "127.0.0.1:9099" }},
 		{"sandbox pay endpoint", func(c *Config) { c.SandboxPayEnabled = true }},
+		{"no SMTP host", func(c *Config) { c.SMTPHost = "" }},
+		{"no SMTP from", func(c *Config) { c.SMTPFrom = "" }},
+		{"unencrypted SMTP", func(c *Config) { c.SMTPTLS = "none" }},
+		{"unknown SMTP TLS mode", func(c *Config) { c.SMTPTLS = "ssl" }},
+		{"no app URL", func(c *Config) { c.AppPublicURL = "" }},
+		{"plain http app URL", func(c *Config) { c.AppPublicURL = "http://app.example.com" }},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -105,5 +115,36 @@ func TestSandboxPayAllowedInStaging(t *testing.T) {
 	}
 	if err := c.Validate(); err != nil {
 		t.Fatalf("staging with SANDBOX_PAY_ENABLED rejected: %v", err)
+	}
+}
+
+func TestMailOptionalOutsideProduction(t *testing.T) {
+	base := Config{Env: "staging", DBDSN: "x", JWTSecret: "01234567890123456789012345678901",
+		CORSAllowOrigin: "https://staging.example.com", MaxVideoMB: 1, RateLimitRequests: 1,
+		RateLimitWindowSec: 1, PaymentMode: "sandbox", PaymentWebhookSecret: "01234567890123456789012345678901"}
+	if err := base.Validate(); err != nil {
+		t.Fatalf("staging without SMTP rejected: %v", err)
+	}
+	catchAll := base
+	catchAll.SMTPHost, catchAll.SMTPFrom, catchAll.SMTPTLS, catchAll.AppPublicURL = "mailpit", "no-reply@example.com", "none", "https://staging.example.com"
+	if err := catchAll.Validate(); err != nil {
+		t.Fatalf("staging with an unencrypted catch-all relay rejected: %v", err)
+	}
+	dev := Config{Env: "dev", MaxVideoMB: 1, RateLimitRequests: 1, RateLimitWindowSec: 1, PaymentMode: "sandbox",
+		SMTPHost: "localhost", SMTPFrom: "no-reply@example.com", SMTPTLS: "none", AppPublicURL: "http://localhost:5050"}
+	if err := dev.Validate(); err != nil {
+		t.Fatalf("dev with local Mailpit rejected: %v", err)
+	}
+}
+
+func TestLoadDefaultsAppURLToFirstOrigin(t *testing.T) {
+	t.Setenv("APP_ENV", "dev")
+	t.Setenv("CORS_ALLOW_ORIGIN", "http://localhost:5050, http://localhost:3000")
+	t.Setenv("SMTP_HOST", "localhost")
+	t.Setenv("SMTP_FROM", "no-reply@example.com")
+	t.Setenv("SMTP_TLS", "none")
+	c := Load()
+	if c.AppPublicURL != "http://localhost:5050" || c.SMTPPort != "587" {
+		t.Fatalf("AppPublicURL=%q SMTPPort=%q", c.AppPublicURL, c.SMTPPort)
 	}
 }

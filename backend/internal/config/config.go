@@ -44,6 +44,19 @@ type Config struct {
 	// FirebaseAuthEmulatorHost accepts unsigned Auth Emulator tokens instead of
 	// Google-signed ones. Only allowed for APP_ENV dev/test.
 	FirebaseAuthEmulatorHost string
+	// SMTP relay for transactional email (password reset). Empty SMTPHost
+	// disables email; dev/test then log reset tokens instead.
+	SMTPHost     string
+	SMTPPort     string
+	SMTPUsername string
+	SMTPPassword string
+	SMTPFrom     string
+	// SMTPTLS is starttls (default), tls (implicit, port 465) or none
+	// (local Mailpit / staging catch-all only; refused in production).
+	SMTPTLS string
+	// AppPublicURL is where users open the app, used for links in emails
+	// (e.g. https://app.example.com).
+	AppPublicURL string
 }
 
 func Load() Config {
@@ -76,6 +89,13 @@ func Load() Config {
 	c.SandboxPayEnabled = os.Getenv("SANDBOX_PAY_ENABLED") == "true"
 	c.FirebaseProjectID = strings.TrimSpace(os.Getenv("FIREBASE_PROJECT_ID"))
 	c.FirebaseAuthEmulatorHost = strings.TrimSpace(os.Getenv("FIREBASE_AUTH_EMULATOR_HOST"))
+	c.SMTPHost = strings.TrimSpace(os.Getenv("SMTP_HOST"))
+	c.SMTPPort = get("SMTP_PORT", "587")
+	c.SMTPUsername = os.Getenv("SMTP_USERNAME")
+	c.SMTPPassword = os.Getenv("SMTP_PASSWORD")
+	c.SMTPFrom = strings.TrimSpace(os.Getenv("SMTP_FROM"))
+	c.SMTPTLS = get("SMTP_TLS", "starttls")
+	c.AppPublicURL = strings.TrimRight(strings.TrimSpace(get("APP_PUBLIC_URL", firstOrEmpty(splitList(c.CORSAllowOrigin)))), "/")
 	c.CheckoutReturnOrigins = splitList(get("CHECKOUT_RETURN_ORIGINS", c.CORSAllowOrigin))
 	if c.JWTSecret == "" {
 		if c.Env == "production" || c.Env == "staging" {
@@ -112,6 +132,9 @@ func (c Config) Validate() error {
 	default:
 		return fmt.Errorf("PAYMENT_PROVIDER must be \"sandbox\" or \"stripe\"")
 	}
+	if err := c.validateMail(); err != nil {
+		return err
+	}
 	if c.Env != "staging" && c.Env != "production" {
 		return nil
 	}
@@ -143,6 +166,42 @@ func (c Config) Validate() error {
 		}
 	}
 	return nil
+}
+
+func (c Config) validateMail() error {
+	switch c.SMTPTLS {
+	case "", "starttls", "tls", "none":
+	default:
+		return fmt.Errorf("SMTP_TLS must be starttls, tls or none")
+	}
+	if c.SMTPHost == "" {
+		if c.Env == "production" {
+			return fmt.Errorf("SMTP_HOST must be set in production: users need password-reset emails")
+		}
+		return nil
+	}
+	if c.SMTPFrom == "" {
+		return fmt.Errorf("SMTP_FROM must be set when SMTP_HOST is set")
+	}
+	if c.AppPublicURL == "" {
+		return fmt.Errorf("APP_PUBLIC_URL must be set when SMTP_HOST is set (links in emails)")
+	}
+	if c.Env == "staging" || c.Env == "production" {
+		if !strings.HasPrefix(c.AppPublicURL, "https://") {
+			return fmt.Errorf("APP_PUBLIC_URL must be an https:// URL in staging and production")
+		}
+	}
+	if c.Env == "production" && c.SMTPTLS == "none" {
+		return fmt.Errorf("SMTP_TLS=none is not allowed in production")
+	}
+	return nil
+}
+
+func firstOrEmpty(v []string) string {
+	if len(v) == 0 {
+		return ""
+	}
+	return v[0]
 }
 
 func get(k, def string) string {
