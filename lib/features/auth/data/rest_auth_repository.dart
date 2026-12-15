@@ -8,6 +8,7 @@ import 'dart:convert';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/storage/token_storage.dart';
+import '../domain/auth_failure.dart';
 import '../domain/user_model.dart';
 import 'auth_repository.dart';
 
@@ -62,11 +63,11 @@ class RestAuthRepository implements AuthRepository {
   @override
   Future<AppUser> signIn(
       {required String email, required String password}) async {
-    final res = await _api.post(
-      '/api/v1/auth/login',
-      body: {'identifier': email.trim(), 'password': password},
-      authenticated: false,
-    );
+    final res = await _limited(() => _api.post(
+          '/api/v1/auth/login',
+          body: {'identifier': email.trim(), 'password': password},
+          authenticated: false,
+        ));
     return _startSession(res.body);
   }
 
@@ -104,16 +105,16 @@ class RestAuthRepository implements AuthRepository {
     if (first.isEmpty || last.isEmpty) {
       throw ArgumentError('firstName and lastName are required');
     }
-    final res = await _api.post(
-      '/api/v1/auth/register',
-      body: {
-        'first_name': first,
-        'last_name': last,
-        'email': email.trim(),
-        'password': password,
-      },
-      authenticated: false,
-    );
+    final res = await _limited(() => _api.post(
+          '/api/v1/auth/register',
+          body: {
+            'first_name': first,
+            'last_name': last,
+            'email': email.trim(),
+            'password': password,
+          },
+          authenticated: false,
+        ));
     return _startSession(res.body);
   }
 
@@ -137,11 +138,27 @@ class RestAuthRepository implements AuthRepository {
 
   @override
   Future<void> sendPasswordReset(String email) async {
-    await _api.post(
-      '/api/v1/auth/password/forgot',
-      body: {'email': email.trim()},
-      authenticated: false,
-    );
+    await _limited(() => _api.post(
+          '/api/v1/auth/password/forgot',
+          body: {'email': email.trim()},
+          authenticated: false,
+        ));
+  }
+
+  /// The API answers 429 when there were too many attempts from this device
+  /// or for this account (see Retry-After); show that instead of a generic
+  /// "wrong password".
+  static Future<T> _limited<T>(Future<T> Function() call) async {
+    try {
+      return await call();
+    } on ApiException catch (e) {
+      if (e.statusCode == 429) {
+        throw const AuthFailure(
+            'ลองหลายครั้งเกินไป เพื่อความปลอดภัยของบัญชี กรุณารอประมาณ 15 นาทีแล้วลองใหม่',
+            code: 'too-many-attempts');
+      }
+      rethrow;
+    }
   }
 
   Future<AppUser> _startSession(String body) async {

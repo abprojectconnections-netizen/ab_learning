@@ -3,6 +3,8 @@ package config
 
 import (
 	"fmt"
+
+	"github.com/ablearning/api/internal/clientip"
 	"log"
 	"os"
 	"strconv"
@@ -44,6 +46,10 @@ type Config struct {
 	// FirebaseAuthEmulatorHost accepts unsigned Auth Emulator tokens instead of
 	// Google-signed ones. Only allowed for APP_ENV dev/test.
 	FirebaseAuthEmulatorHost string
+	// TrustedProxies lists reverse proxies (IPs/CIDRs, comma separated) whose
+	// X-Forwarded-For header is believed when finding the client IP. Empty:
+	// the socket address is used (direct exposure, local dev).
+	TrustedProxies string
 }
 
 func Load() Config {
@@ -76,6 +82,7 @@ func Load() Config {
 	c.SandboxPayEnabled = os.Getenv("SANDBOX_PAY_ENABLED") == "true"
 	c.FirebaseProjectID = strings.TrimSpace(os.Getenv("FIREBASE_PROJECT_ID"))
 	c.FirebaseAuthEmulatorHost = strings.TrimSpace(os.Getenv("FIREBASE_AUTH_EMULATOR_HOST"))
+	c.TrustedProxies = strings.TrimSpace(os.Getenv("TRUSTED_PROXIES"))
 	c.CheckoutReturnOrigins = splitList(get("CHECKOUT_RETURN_ORIGINS", c.CORSAllowOrigin))
 	if c.JWTSecret == "" {
 		if c.Env == "production" || c.Env == "staging" {
@@ -112,8 +119,15 @@ func (c Config) Validate() error {
 	default:
 		return fmt.Errorf("PAYMENT_PROVIDER must be \"sandbox\" or \"stripe\"")
 	}
+	proxies, err := clientip.Parse(c.TrustedProxies)
+	if err != nil {
+		return fmt.Errorf("TRUSTED_PROXIES: %w", err)
+	}
 	if c.Env != "staging" && c.Env != "production" {
 		return nil
+	}
+	if proxies.TrustsEverything() {
+		return fmt.Errorf("TRUSTED_PROXIES must not trust every address in staging and production (clients could fake their IP)")
 	}
 	if c.FirebaseAuthEmulatorHost != "" {
 		return fmt.Errorf("FIREBASE_AUTH_EMULATOR_HOST must not be set in staging and production (unsigned tokens)")

@@ -1,11 +1,11 @@
 package platform
 
 import (
-	"net"
 	"net/http"
-	"strings"
 	"sync"
 	"time"
+
+	"github.com/ablearning/api/internal/clientip"
 )
 
 type rateWindow struct {
@@ -28,7 +28,7 @@ func RateLimit(limit int, window time.Duration) func(http.Handler) http.Handler 
 	}
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if !limiter.allow(clientIP(r), time.Now()) {
+			if !limiter.allow(clientip.From(r), time.Now()) {
 				WriteError(w, NewAppError(http.StatusTooManyRequests, "RATE_LIMITED", "Too many requests. Please try again later."))
 				return
 			}
@@ -58,12 +58,4 @@ func (l *clientLimiter) allow(ip string, now time.Time) bool {
 	entry.count++
 	l.clients[ip] = entry
 	return true
-}
-
-func clientIP(r *http.Request) string {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err == nil {
-		return host
-	}
-	return strings.TrimSpace(r.RemoteAddr)
 }

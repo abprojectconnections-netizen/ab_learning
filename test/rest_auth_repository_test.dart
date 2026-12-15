@@ -4,6 +4,7 @@ import 'package:ab_learning/core/network/api_client.dart';
 import 'package:ab_learning/core/network/api_exception.dart';
 import 'package:ab_learning/core/network/api_providers.dart';
 import 'package:ab_learning/features/auth/data/rest_auth_repository.dart';
+import 'package:ab_learning/features/auth/domain/auth_failure.dart';
 import 'package:ab_learning/features/auth/domain/user_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -206,6 +207,28 @@ void main() {
       expect(h.requests.single.url.path, '/api/v1/auth/password/forgot');
       expect(h.requests.single.headers.containsKey('Authorization'), isFalse);
       expect(jsonDecode(h.requests.single.body), {'email': 'ada@example.test'});
+    });
+
+    test('429 from login, register and forgot becomes a Thai AuthFailure',
+        () async {
+      final h = Harness((r) async =>
+          jsonResponse({'error': 'too many attempts, try again later'}, 429));
+      addTearDown(h.dispose);
+      final tooMany = throwsA(isA<AuthFailure>()
+          .having((e) => e.code, 'code', 'too-many-attempts')
+          .having((e) => e.message, 'message', contains('15 นาที')));
+
+      await expectLater(
+          h.repo.signIn(email: 'ada@example.test', password: 'x'), tooMany);
+      await expectLater(
+          h.repo.register(
+              email: 'ada@example.test',
+              password: 'Password123!',
+              firstName: 'Ada',
+              lastName: 'Lee'),
+          tooMany);
+      await expectLater(h.repo.sendPasswordReset('ada@example.test'), tooMany);
+      expect(h.tokens.access, isNull);
     });
   });
 

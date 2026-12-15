@@ -3,17 +3,25 @@ package auth
 import (
 	"errors"
 	"log"
-	"net"
 	"net/http"
 
+	"github.com/ablearning/api/internal/clientip"
 	"github.com/ablearning/api/internal/httpx"
 	"github.com/ablearning/api/internal/middleware"
 )
 
-type Handler struct{ svc *Service }
+type Handler struct {
+	svc *Service
+	t   *Throttle // nil: no auth-specific limits (tests)
+}
 
-func Register(mux *http.ServeMux, guard middleware.Guard, svc *Service) {
+// Register mounts the auth routes. Pass a Throttle (NewThrottle) to limit
+// password guessing and reset-email abuse.
+func Register(mux *http.ServeMux, guard middleware.Guard, svc *Service, throttle ...*Throttle) {
 	h := &Handler{svc: svc}
+	if len(throttle) > 0 {
+		h.t = throttle[0]
+	}
 	mux.HandleFunc("POST /api/v1/auth/login", h.login)
 	mux.HandleFunc("POST /api/v1/auth/register", h.register)
 	mux.HandleFunc("POST /api/v1/auth/firebase", h.firebaseLogin)
@@ -29,14 +37,10 @@ func Register(mux *http.ServeMux, guard middleware.Guard, svc *Service) {
 	mux.Handle("POST /api/v1/me/instructor-application", guard.Require(h.applyInstructor))
 }
 
-// metaFrom records who is calling. Only the socket address is used: forwarded
-// headers are client-controlled and must not be trusted here.
+// metaFrom records who is calling. The IP comes from clientip, which only
+// believes X-Forwarded-For from a configured trusted proxy.
 func metaFrom(r *http.Request) clientMeta {
-	ip, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		ip = r.RemoteAddr
-	}
-	return clientMeta{UserAgent: r.UserAgent(), IP: ip}
+	return clientMeta{UserAgent: r.UserAgent(), IP: clientip.From(r)}
 }
 
 func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
@@ -46,7 +50,23 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.meta = metaFrom(r)
+	account := normalizeEmail(req.Identifier)
+	if h.t != nil {
+		if d := max(h.t.loginIP.retryAfter(req.meta.IP), h.t.loginAccount.retryAfter(account)); d > 0 {
+			log.Printf("auth: login throttled (ip=%s)", req.meta.IP)
+			tooMany(w, d)
+			return
+		}
+	}
 	resp, err := h.svc.Login(req)
+	if h.t != nil {
+		if errors.Is(err, ErrInvalidCredentials) {
+			h.t.loginIP.add(req.meta.IP)
+			h.t.loginAccount.add(account)
+		} else if err == nil {
+			h.t.loginAccount.reset(account)
+		}
+	}
 	switch {
 	case errors.Is(err, ErrInvalidCredentials):
 		httpx.Error(w, http.StatusUnauthorized, err.Error())
@@ -66,7 +86,16 @@ func (h *Handler) firebaseLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.meta = metaFrom(r)
+	if h.t != nil {
+		if d := h.t.loginIP.retryAfter(req.meta.IP); d > 0 {
+			tooMany(w, d)
+			return
+		}
+	}
 	resp, err := h.svc.FirebaseLogin(r.Context(), req)
+	if h.t != nil && errors.Is(err, ErrFirebaseToken) {
+		h.t.loginIP.add(req.meta.IP)
+	}
 	switch {
 	case errors.Is(err, ErrFirebaseDisabled):
 		httpx.Error(w, http.StatusServiceUnavailable, err.Error())
@@ -93,6 +122,13 @@ func (h *Handler) register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.meta = metaFrom(r)
+	if h.t != nil {
+		if d := h.t.register.retryAfter(req.meta.IP); d > 0 {
+			tooMany(w, d)
+			return
+		}
+		h.t.register.add(req.meta.IP)
+	}
 	resp, err := h.svc.Register(req)
 	switch {
 	case errors.Is(err, ErrValidation):
@@ -179,9 +215,28 @@ func (h *Handler) forgotPassword(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if err := h.svc.ForgotPassword(req.Email); err != nil {
-		httpx.Error(w, http.StatusInternalServerError, "internal error")
-		return
+	send := true
+	if h.t != nil {
+		ip := clientip.From(r)
+		if d := h.t.forgotIP.retryAfter(ip); d > 0 {
+			tooMany(w, d)
+			return
+		}
+		h.t.forgotIP.add(ip)
+		// Per address: answer the same way, but stop sending more emails so
+		// the endpoint cannot be used to flood someone's inbox.
+		email := normalizeEmail(req.Email)
+		if h.t.forgotEmail.retryAfter(email) > 0 {
+			send = false
+		} else {
+			h.t.forgotEmail.add(email)
+		}
+	}
+	if send {
+		if err := h.svc.ForgotPassword(req.Email); err != nil {
+			httpx.Error(w, http.StatusInternalServerError, "internal error")
+			return
+		}
 	}
 	httpx.JSON(w, http.StatusAccepted, map[string]string{
 		"message": "If the account exists, password reset instructions have been sent.",
@@ -194,7 +249,17 @@ func (h *Handler) resetPassword(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	ip := clientip.From(r)
+	if h.t != nil {
+		if d := h.t.resetIP.retryAfter(ip); d > 0 {
+			tooMany(w, d)
+			return
+		}
+	}
 	err := h.svc.ResetPassword(req.Token, req.NewPassword)
+	if h.t != nil && errors.Is(err, ErrInvalidResetToken) {
+		h.t.resetIP.add(ip)
+	}
 	switch {
 	case errors.Is(err, ErrValidation):
 		httpx.Error(w, http.StatusUnprocessableEntity, err.Error())
