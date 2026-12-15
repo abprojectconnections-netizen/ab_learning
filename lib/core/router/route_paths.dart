@@ -10,6 +10,7 @@ class RoutePaths {
   static const certificateVerify = '/verify';
 
   static const profile = '/profile';
+  static const notifications = '/notifications';
   static const profileEdit = '/profile/edit';
   static const myCourses = '/my-learning/courses';
   static const videoLearning = '/learn/:courseId/:lectureId';

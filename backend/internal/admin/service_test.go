@@ -161,6 +161,7 @@ func TestMarkPayoutPaidStates(t *testing.T) {
 	mock.ExpectExec("UPDATE creator_payouts SET status = 'paid'").WithArgs(int64(4)).WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("INSERT INTO audit_logs").WithArgs(int64(1), "payout.mark_paid", "creator_payout", int64(4), sqlmock.AnyArg()).
 		WillReturnResult(sqlmock.NewResult(1, 1))
+	mock.ExpectExec("INSERT INTO notifications").WithArgs("payout_paid", int64(4)).WillReturnResult(sqlmock.NewResult(1, 1))
 	mock.ExpectCommit()
 	if err := NewService(NewRepository(db)).MarkPayoutPaid(4, 1, MarkPaidRequest{Reference: "TRX-001"}); err != nil {
 		t.Fatal(err)

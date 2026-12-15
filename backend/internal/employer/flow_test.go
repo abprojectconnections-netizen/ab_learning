@@ -193,15 +193,21 @@ func TestUpdateApplicationHTTP(t *testing.T) {
 	t.Run("shortlists", func(t *testing.T) {
 		f := newEmpFlow(t)
 		f.linked()
+		f.mock.ExpectBegin()
 		f.mock.ExpectExec(`UPDATE job_applications ja JOIN jobs j`).WithArgs("shortlisted", int64(4), int64(3)).
 			WillReturnResult(sqlmock.NewResult(0, 1))
+		f.mock.ExpectExec(`INSERT INTO notifications .*FROM job_applications a JOIN jobs j`).
+			WithArgs("application_status", "คุณผ่านการคัดเลือกเบื้องต้น", int64(4)).WillReturnResult(sqlmock.NewResult(1, 1))
+		f.mock.ExpectCommit()
 		wantCode(t, f.employer(http.MethodPut, "/api/v1/employer/applications/4", `{"status":"shortlisted"}`), http.StatusOK)
 	})
 	t.Run("unchanged status is still ok", func(t *testing.T) {
 		f := newEmpFlow(t)
 		f.linked()
+		f.mock.ExpectBegin()
 		f.mock.ExpectExec(`UPDATE job_applications`).WillReturnResult(sqlmock.NewResult(0, 0))
 		f.mock.ExpectQuery(`SELECT 1 FROM job_applications`).WithArgs(int64(4), int64(3)).WillReturnRows(sqlmock.NewRows([]string{"x"}).AddRow(1))
+		f.mock.ExpectCommit() // no notification when nothing changed
 		wantCode(t, f.employer(http.MethodPut, "/api/v1/employer/applications/4", `{"status":"hired"}`), http.StatusOK)
 	})
 	t.Run("bad id", func(t *testing.T) {
@@ -215,7 +221,9 @@ func TestUpdateApplicationHTTP(t *testing.T) {
 	t.Run("database error", func(t *testing.T) {
 		f := newEmpFlow(t)
 		f.linked()
+		f.mock.ExpectBegin()
 		f.mock.ExpectExec(`UPDATE job_applications`).WillReturnError(errors.New("down"))
+		f.mock.ExpectRollback()
 		wantCode(t, f.employer(http.MethodPut, "/api/v1/employer/applications/4", `{"status":"reviewed"}`), http.StatusInternalServerError)
 	})
 }
@@ -290,6 +298,7 @@ func TestApplyHTTP(t *testing.T) {
 			WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(int64(30)))
 		f.mock.ExpectExec(`INSERT IGNORE INTO job_applications`).WithArgs(int64(1), int64(9), int64(30)).
 			WillReturnResult(sqlmock.NewResult(44, 1))
+		f.mock.ExpectExec(`INSERT INTO notifications .*มีผู้สมัครงานใหม่`).WithArgs("application", sqlmock.AnyArg()).WillReturnResult(sqlmock.NewResult(1, 1))
 		f.mock.ExpectCommit()
 		rec := f.send(middleware.RoleLearner, http.MethodPost, "/api/v1/jobs/1/apply", "")
 		wantCode(t, rec, http.StatusCreated)

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/ablearning/api/internal/database"
+	"github.com/ablearning/api/internal/notification"
 )
 
 var (
@@ -105,6 +106,9 @@ func (r *Repository) Moderate(courseID, adminID int64, approve bool, reason stri
 	if err := audit(tx, adminID, action, "course", courseID, map[string]any{"reason": reason}); err != nil {
 		return err
 	}
+	if err := notification.CourseModerated(context.Background(), tx, courseID, approve, reason); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 
@@ -164,6 +168,9 @@ func (r *Repository) ApproveInstructor(instructorID, adminID int64) error {
 	}
 	if err := audit(tx, adminID, "instructor.verify", "instructor", instructorID,
 		map[string]any{"verified": true}); err != nil {
+		return err
+	}
+	if err := notification.InstructorApproved(context.Background(), tx, instructorID); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -452,6 +459,9 @@ func (r *Repository) Refund(paymentID, adminID int64, req RefundRequest, refunde
 			WHERE o.id = ? AND e.status <> 'dropped'`, orderID); err != nil {
 			return RefundResult{}, err
 		}
+	}
+	if err := notification.Refunded(context.Background(), tx, orderID, refund, orderStatus == "refunded"); err != nil {
+		return RefundResult{}, err
 	}
 	if err := audit(tx, adminID, "payment.refund", "payment", paymentID, map[string]any{"amount": refund, "reason": req.Reason, "provider_refund_id": providerRefundID}); err != nil {
 		return RefundResult{}, err

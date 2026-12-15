@@ -329,8 +329,12 @@ func TestSubmitCourse(t *testing.T) {
 		f.getCourse("draft", "A real description")
 		f.mock.ExpectQuery(`SELECT COUNT\(\*\), COALESCE\(SUM\(l.type='video'`).WithArgs(int64(10)).
 			WillReturnRows(sqlmock.NewRows([]string{"n", "m"}).AddRow(2, 0))
-		f.mock.ExpectExec(`UPDATE courses SET status = \?, rejected_reason = NULL`).WithArgs("pending_review", int64(10)).
+		f.mock.ExpectBegin()
+		f.mock.ExpectExec(`UPDATE courses SET status = 'pending_review', rejected_reason = NULL`).WithArgs(int64(10)).
 			WillReturnResult(sqlmock.NewResult(0, 1))
+		f.mock.ExpectExec(`INSERT INTO notifications .*r.code IN \('ADMIN', 'SUPER_ADMIN'\)`).WithArgs("admin_task", int64(10)).
+			WillReturnResult(sqlmock.NewResult(1, 2))
+		f.mock.ExpectCommit()
 		f.getCourse("pending_review", "A real description")
 		rec := f.call(http.MethodPost, "/api/v1/instructor/courses/10/submit", "")
 		expectCode(t, rec, http.StatusOK)

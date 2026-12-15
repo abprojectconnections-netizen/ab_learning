@@ -6,6 +6,7 @@ import '../domain/notification_model.dart';
 abstract class NotificationRepository {
   Stream<List<NotificationItem>> watchMine();
   Future<void> markRead(String id);
+  Future<void> markAllRead();
 }
 
 class FirebaseNotificationRepository implements NotificationRepository {
@@ -48,5 +49,17 @@ class FirebaseNotificationRepository implements NotificationRepository {
   @override
   Future<void> markRead(String id) async {
     await _col?.doc(id).update({'read': true});
+  }
+
+  @override
+  Future<void> markAllRead() async {
+    final col = _col;
+    if (col == null) return;
+    final unread = await col.where('read', isEqualTo: false).limit(400).get();
+    final batch = _firestore.batch();
+    for (final d in unread.docs) {
+      batch.update(d.reference, {'read': true});
+    }
+    await batch.commit();
   }
 }
