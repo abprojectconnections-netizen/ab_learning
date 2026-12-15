@@ -139,6 +139,7 @@ func TestApproveCourse(t *testing.T) {
 		f.mock.ExpectExec(`UPDATE courses SET status='published'`).WithArgs(int64(10)).WillReturnResult(sqlmock.NewResult(0, 1))
 		f.mock.ExpectExec(`INSERT INTO audit_logs`).WithArgs(int64(1), "course.approve", "course", int64(10), sqlmock.AnyArg()).
 			WillReturnResult(sqlmock.NewResult(1, 1))
+		f.mock.ExpectExec(`INSERT INTO notifications .*คอร์สได้รับอนุมัติแล้ว`).WithArgs("course_approved", int64(10)).WillReturnResult(sqlmock.NewResult(1, 1))
 		f.mock.ExpectCommit()
 		code(t, f.admin(http.MethodPost, "/api/v1/admin/courses/10/approve", ""), http.StatusOK)
 	})
@@ -171,6 +172,7 @@ func TestRejectCourse(t *testing.T) {
 			WillReturnResult(sqlmock.NewResult(0, 1))
 		f.mock.ExpectExec(`INSERT INTO audit_logs`).WithArgs(int64(1), "course.reject", "course", int64(10), sqlmock.AnyArg()).
 			WillReturnResult(sqlmock.NewResult(1, 1))
+		f.mock.ExpectExec(`INSERT INTO notifications .*คอร์สยังไม่ผ่านการตรวจ`).WithArgs("course_rejected", "Audio is missing", int64(10)).WillReturnResult(sqlmock.NewResult(1, 1))
 		f.mock.ExpectCommit()
 		code(t, f.admin(http.MethodPost, "/api/v1/admin/courses/10/reject", `{"reason":" Audio is missing "}`), http.StatusOK)
 	})
@@ -209,6 +211,7 @@ func TestInstructorApproval(t *testing.T) {
 			WillReturnResult(sqlmock.NewResult(0, 1))
 		f.mock.ExpectExec(`INSERT INTO audit_logs`).WithArgs(int64(1), "instructor.verify", "instructor", int64(4), sqlmock.AnyArg()).
 			WillReturnResult(sqlmock.NewResult(1, 1))
+		f.mock.ExpectExec(`INSERT INTO notifications`).WithArgs("instructor_approved", int64(4)).WillReturnResult(sqlmock.NewResult(1, 1))
 		f.mock.ExpectCommit()
 		code(t, f.admin(http.MethodPost, "/api/v1/admin/instructors/4/approve", ""), http.StatusOK)
 	})
@@ -445,6 +448,7 @@ func TestAdminPayoutsEndpoints(t *testing.T) {
 		f.mock.ExpectExec(`UPDATE creator_payouts SET status = 'paid'`).WithArgs(int64(7)).WillReturnResult(sqlmock.NewResult(0, 1))
 		f.mock.ExpectExec(`INSERT INTO audit_logs`).WithArgs(int64(1), "payout.mark_paid", "creator_payout", int64(7), sqlmock.AnyArg()).
 			WillReturnResult(sqlmock.NewResult(1, 1))
+		f.mock.ExpectExec(`INSERT INTO notifications .*FROM creator_payouts`).WithArgs("payout_paid", int64(7)).WillReturnResult(sqlmock.NewResult(1, 1))
 		f.mock.ExpectCommit()
 		code(t, f.admin(http.MethodPost, "/api/v1/admin/payouts/7/paid", `{"reference":"KBANK-0001"}`), http.StatusOK)
 	})

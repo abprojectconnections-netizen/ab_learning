@@ -45,6 +45,12 @@ class RestNotificationRepository implements NotificationRepository {
     if (!_changed.isClosed) _changed.add(null);
   }
 
+  @override
+  Future<void> markAllRead() async {
+    await _api.post('/api/v1/notifications/read-all');
+    if (!_changed.isClosed) _changed.add(null);
+  }
+
   static NotificationItem _item(Map<String, dynamic> n) => NotificationItem(
         id: '${n['id']}',
         title: '${n['title'] ?? ''}',

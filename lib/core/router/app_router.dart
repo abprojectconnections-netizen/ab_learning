@@ -12,6 +12,7 @@ import '../../features/search/presentation/screens/search_results_screen.dart';
 import '../../features/auth/presentation/screens/register_screen.dart';
 import '../../features/auth/presentation/screens/login_screen.dart';
 import '../../features/auth/presentation/screens/forgot_password_screen.dart';
+import '../../features/notification/presentation/screens/notification_screen.dart';
 import '../../features/auth/presentation/screens/reset_password_screen.dart';
 import '../../features/certificate/presentation/screens/certificate_verify_screen.dart';
 import '../../features/profile/presentation/screens/profile_view_screen.dart';
@@ -35,7 +36,8 @@ import '../../features/revenue/presentation/screens/payout_history_screen.dart';
 import '../../features/auth/presentation/screens/role_dashboard_screen.dart';
 
 // ใช้ prefix จริงของ URL (ไม่ใช่ pattern ที่มี :param)
-const _learnerPrefixes = ['/profile', '/my-learning', '/checkout', '/orders', '/jobs'];
+// /notifications needs a session but is open to every role.
+const _learnerPrefixes = ['/profile', '/my-learning', '/checkout', '/orders', '/jobs', '/notifications'];
 const _guestOnly = [
   RoutePaths.login,
   RoutePaths.register,
@@ -116,6 +118,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               path: RoutePaths.resetPassword,
               builder: (c, s) => ResetPasswordScreen(
                   token: s.uri.queryParameters['token'] ?? '')),
+          GoRoute(
+              path: RoutePaths.notifications,
+              builder: (c, s) => const NotificationScreen()),
           GoRoute(
               path: RoutePaths.certificateVerify,
               builder: (c, s) => const CertificateVerifyScreen()),

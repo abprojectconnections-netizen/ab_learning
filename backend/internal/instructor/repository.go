@@ -1,9 +1,11 @@
 package instructor
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"github.com/ablearning/api/internal/media"
+	"github.com/ablearning/api/internal/notification"
 	"strings"
 	"time"
 )
@@ -174,6 +176,23 @@ func (r *Repository) DeleteCourse(id int64) error {
 func (r *Repository) SetStatus(id int64, status string) error {
 	_, err := r.db.Exec(`UPDATE courses SET status = ?, rejected_reason = NULL WHERE id = ?`, status, id)
 	return err
+}
+
+// SubmitForReview moves a course to pending_review and tells the admins, in
+// one transaction.
+func (r *Repository) SubmitForReview(id int64) error {
+	tx, err := r.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`UPDATE courses SET status = 'pending_review', rejected_reason = NULL WHERE id = ?`, id); err != nil {
+		return err
+	}
+	if err := notification.CourseSubmitted(context.Background(), tx, id); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // CourseMeta is the ownership/state info used to guard builder writes.

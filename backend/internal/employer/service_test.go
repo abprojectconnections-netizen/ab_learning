@@ -150,6 +150,7 @@ func TestApplyRules(t *testing.T) {
 		mock.ExpectExec("INSERT IGNORE INTO portfolios").WillReturnResult(sqlmock.NewResult(3, 1))
 		mock.ExpectQuery("SELECT id FROM portfolios").WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(int64(3)))
 		mock.ExpectExec("INSERT IGNORE INTO job_applications").WillReturnResult(sqlmock.NewResult(42, 1))
+		mock.ExpectExec("INSERT INTO notifications").WithArgs("application", int64(42)).WillReturnResult(sqlmock.NewResult(1, 1))
 		mock.ExpectCommit()
 		id, err := s.Apply(context.Background(), 1, 9)
 		if err != nil || id != 42 {

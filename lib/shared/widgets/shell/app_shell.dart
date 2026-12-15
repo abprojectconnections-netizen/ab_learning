@@ -8,6 +8,7 @@ import '../../../core/router/route_paths.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../features/auth/presentation/providers/auth_providers.dart';
+import '../../../features/notification/presentation/providers/notification_provider.dart';
 
 class _NavItem {
   final String label;
@@ -84,6 +85,12 @@ List<_NavItem> _itemsFor(UserRole role) => switch (role) {
             RoutePaths.profile,
           ),
           _NavItem(
+            'การแจ้งเตือน',
+            Icons.notifications_outlined,
+            Icons.notifications_rounded,
+            RoutePaths.notifications,
+          ),
+          _NavItem(
             'ออกจากระบบ',
             Icons.logout_outlined,
             Icons.logout_rounded,
@@ -95,6 +102,8 @@ List<_NavItem> _itemsFor(UserRole role) => switch (role) {
               Icons.dashboard_rounded, RoutePaths.corporateDashboard),
           _NavItem('คอร์สทั้งหมด', Icons.storefront_outlined,
               Icons.storefront_rounded, RoutePaths.home),
+          _NavItem('การแจ้งเตือน', Icons.notifications_outlined,
+              Icons.notifications_rounded, RoutePaths.notifications),
           _NavItem(
               'ออกจากระบบ', Icons.logout_outlined, Icons.logout_rounded, _logout),
         ],
@@ -103,6 +112,8 @@ List<_NavItem> _itemsFor(UserRole role) => switch (role) {
               RoutePaths.corporateDashboard),
           _NavItem('คอร์สทั้งหมด', Icons.storefront_outlined,
               Icons.storefront_rounded, RoutePaths.home),
+          _NavItem('การแจ้งเตือน', Icons.notifications_outlined,
+              Icons.notifications_rounded, RoutePaths.notifications),
           _NavItem(
               'ออกจากระบบ', Icons.logout_outlined, Icons.logout_rounded, _logout),
         ],
@@ -111,6 +122,8 @@ List<_NavItem> _itemsFor(UserRole role) => switch (role) {
               Icons.dashboard_rounded, RoutePaths.employerDashboard),
           _NavItem('คอร์สทั้งหมด', Icons.storefront_outlined,
               Icons.storefront_rounded, RoutePaths.home),
+          _NavItem('การแจ้งเตือน', Icons.notifications_outlined,
+              Icons.notifications_rounded, RoutePaths.notifications),
           _NavItem(
               'ออกจากระบบ', Icons.logout_outlined, Icons.logout_rounded, _logout),
         ],
@@ -119,12 +132,16 @@ List<_NavItem> _itemsFor(UserRole role) => switch (role) {
               Icons.admin_panel_settings_rounded, RoutePaths.adminDashboard),
           _NavItem('คอร์สทั้งหมด', Icons.storefront_outlined,
               Icons.storefront_rounded, RoutePaths.home),
+          _NavItem('การแจ้งเตือน', Icons.notifications_outlined,
+              Icons.notifications_rounded, RoutePaths.notifications),
           _NavItem(
               'ออกจากระบบ', Icons.logout_outlined, Icons.logout_rounded, _logout),
         ],
       UserRole.superAdmin => const [
           _NavItem('Super Admin', Icons.security_outlined,
               Icons.security_rounded, RoutePaths.superAdminDashboard),
+          _NavItem('การแจ้งเตือน', Icons.notifications_outlined,
+              Icons.notifications_rounded, RoutePaths.notifications),
           _NavItem(
               'ออกจากระบบ', Icons.logout_outlined, Icons.logout_rounded, _logout),
         ],
@@ -160,6 +177,12 @@ List<_NavItem> _itemsFor(UserRole role) => switch (role) {
             RoutePaths.home,
           ),
           _NavItem(
+            'การแจ้งเตือน',
+            Icons.notifications_outlined,
+            Icons.notifications_rounded,
+            RoutePaths.notifications,
+          ),
+          _NavItem(
             'ออกจากระบบ',
             Icons.logout_outlined,
             Icons.logout_rounded,
@@ -180,6 +203,19 @@ class AppShell extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final role = ref.watch(authStateProvider).role;
     final items = _itemsFor(role);
+    final unread = role == UserRole.guest
+        ? 0
+        : (ref.watch(notificationProvider).valueOrNull ?? const [])
+            .where((n) => !n.isRead)
+            .length;
+    Widget navIcon(_NavItem item, IconData icon, {Color? color, double? size}) {
+      final base = Icon(icon, color: color, size: size);
+      if (item.path != RoutePaths.notifications || unread == 0) return base;
+      return Badge(
+        label: Text(unread > 99 ? '99+' : '$unread'),
+        child: base,
+      );
+    }
     final location = GoRouterState.of(context).uri.path;
 
     int? selected;
@@ -300,7 +336,8 @@ class AppShell extends ConsumerWidget {
                                       ? MainAxisAlignment.start
                                       : MainAxisAlignment.center,
                                   children: [
-                                    Icon(
+                                    navIcon(
+                                      item,
                                       isSelected ? item.activeIcon : item.icon,
                                       color: isSelected
                                           ? AppColors.primary
@@ -358,8 +395,8 @@ class AppShell extends ConsumerWidget {
         destinations: items
             .map(
               (item) => NavigationDestination(
-                icon: Icon(item.icon),
-                selectedIcon: Icon(item.activeIcon),
+                icon: navIcon(item, item.icon),
+                selectedIcon: navIcon(item, item.activeIcon),
                 label: item.label,
               ),
             )

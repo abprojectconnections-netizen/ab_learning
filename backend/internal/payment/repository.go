@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/ablearning/api/internal/notification"
 	"math"
 	"sort"
 	"strings"
@@ -306,6 +307,9 @@ func (r *Repository) ApplyEvent(ctx context.Context, provider string, ev Event, 
 				IF(enrollments.progress_pct >= 100, 'completed', 'in_progress'), enrollments.status)`, orderID); err != nil {
 			return "", err
 		}
+		if err := notification.OrderPaid(ctx, tx, orderID); err != nil {
+			return "", err
+		}
 		return finish(OutcomeProcessed, pid, "")
 	case "payment.failed":
 		if status != "pending" {
@@ -315,6 +319,9 @@ func (r *Repository) ApplyEvent(ctx context.Context, provider string, ev Event, 
 			return "", err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE orders SET status = 'failed' WHERE id = ?`, orderID); err != nil {
+			return "", err
+		}
+		if err := notification.OrderFailed(ctx, tx, orderID); err != nil {
 			return "", err
 		}
 		return finish(OutcomeProcessed, pid, "")
