@@ -10,11 +10,12 @@ production.
 | Area | State | Where |
 |---|---|---|
 | Stack | Same Docker stack as staging (MySQL 8, API, Caddy HTTPS, nightly backups) | `deploy/staging/`, [staging.md](staging.md) |
-| Config guard | With `APP_ENV=production` the API refuses to start on: a short `JWT_SECRET` or webhook secret, missing `DB_DSN`, `SEED_DEV=true`, `SANDBOX_PAY_ENABLED=true`, a Firebase auth emulator, or a CORS origin that is not an explicit `https://` origin | `backend/internal/config` |
+| Config guard | With `APP_ENV=production` the API refuses to start on: a short `JWT_SECRET` or webhook secret, missing `DB_DSN`, `SEED_DEV=true`, `SANDBOX_PAY_ENABLED=true`, a Firebase auth emulator, a CORS origin that is not an explicit `https://` origin, or missing/unencrypted SMTP settings | `backend/internal/config` |
 | Payments | Test mode only: `PAYMENT_MODE` must be `sandbox`, and Stripe keys must be `sk_test_`/`rk_test_`. Live keys are refused in code | `config.Validate` |
 | Seed | `cmd/seed` refuses production. The first super admin comes from `bootstrap-admin.sh`, which refuses once any super admin exists | `backend/cmd/seed`, `backend/cmd/bootstrap-admin` |
 | Migrations | Versioned, applied at API start, tested on MySQL 8 in CI | `backend/db/migrations` |
 | Abuse limits | Per client IP (real IP behind the proxy via `TRUSTED_PROXIES`): 120 requests/min overall; 20 failed logins per 15 min; 10 failed logins per account per 15 min; 10 sign-ups per hour; 5 reset requests per 15 min and 3 reset emails per address per hour; 10 bad reset links per 15 min. Over the limit: HTTP 429 with `Retry-After` | `backend/internal/auth/throttle.go`, `internal/clientip` |
+| E-mail | Password reset sends a one-hour, single-use link over SMTP (STARTTLS or TLS required in production). Local inbox: Mailpit (`docker compose --profile mail up -d mailpit`) | `backend/internal/mailer` |
 | Health | `GET /api/v1/health` returns 200 only when MySQL answers | `cmd/api/main.go` |
 | Backups | Nightly dump + uploads, `backup-now.sh`, `restore.sh` | `deploy/staging/` |
 | Rollback | `./deploy.sh <previous release tag>` | [staging.md](staging.md) §3 |
@@ -29,8 +30,11 @@ production.
    needs a reviewed change to allow `sk_live_` keys only when
    `APP_ENV=production`, plus a live webhook secret. This is a separate PR, made
    only after AB approves it in writing.
-3. **Password-reset e-mail.** No mail provider is wired up. Reset tokens are
-   only logged in dev, so production users cannot reset passwords yet.
+3. **Mail provider account.** Password-reset e-mail is built (SMTP, any
+   provider) and the API refuses to start in production without `SMTP_HOST`,
+   `SMTP_FROM` and an `https://` `APP_PUBLIC_URL`. AB still has to pick a
+   provider (e.g. Amazon SES, SendGrid, Mailgun), verify the sending domain
+   (SPF/DKIM) and put its SMTP credentials in the server `.env`.
 4. **Domain, TLS and secrets.** Generate production secrets with
    `init-env.sh` on the server. Never reuse staging secrets. Keep `.env` out
    of git.

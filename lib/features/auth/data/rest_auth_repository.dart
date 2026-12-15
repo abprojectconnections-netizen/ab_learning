@@ -161,6 +161,31 @@ class RestAuthRepository implements AuthRepository {
     }
   }
 
+  @override
+  Future<void> confirmPasswordReset({
+    required String token,
+    required String newPassword,
+  }) async {
+    try {
+      await _limited(() => _api.post(
+            '/api/v1/auth/password/reset',
+            body: {'token': token.trim(), 'new_password': newPassword},
+            authenticated: false,
+          ));
+    } on ApiException catch (e) {
+      if (e.statusCode == 400) {
+        throw const AuthFailure(
+            'ลิงก์รีเซ็ตรหัสผ่านไม่ถูกต้องหรือหมดอายุแล้ว กรุณาขอลิงก์ใหม่',
+            code: 'invalid-reset-token');
+      }
+      if (e.statusCode == 422) {
+        throw const AuthFailure('รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร',
+            code: 'weak-password');
+      }
+      rethrow;
+    }
+  }
+
   Future<AppUser> _startSession(String body) async {
     final json = _decodeMap(body);
     final access = json['access_token'];

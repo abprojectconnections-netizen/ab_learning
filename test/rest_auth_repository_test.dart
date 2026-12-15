@@ -228,7 +228,44 @@ void main() {
               lastName: 'Lee'),
           tooMany);
       await expectLater(h.repo.sendPasswordReset('ada@example.test'), tooMany);
+      await expectLater(
+          h.repo.confirmPasswordReset(token: 't', newPassword: 'NewPass123!'),
+          tooMany);
       expect(h.tokens.access, isNull);
+    });
+
+    test('confirmPasswordReset posts the token and new password', () async {
+      final h = Harness((r) async => http.Response('', 204));
+      addTearDown(h.dispose);
+
+      await h.repo
+          .confirmPasswordReset(token: ' tok-1 ', newPassword: 'NewPass123!');
+
+      expect(h.requests.single.url.path, '/api/v1/auth/password/reset');
+      expect(h.requests.single.headers.containsKey('Authorization'), isFalse);
+      expect(jsonDecode(h.requests.single.body),
+          {'token': 'tok-1', 'new_password': 'NewPass123!'});
+    });
+
+    test('confirmPasswordReset maps an invalid link and a weak password',
+        () async {
+      final bad = Harness((r) async =>
+          jsonResponse({'error': 'invalid or expired reset token'}, 400));
+      addTearDown(bad.dispose);
+      await expectLater(
+        bad.repo.confirmPasswordReset(token: 'x', newPassword: 'NewPass123!'),
+        throwsA(isA<AuthFailure>()
+            .having((e) => e.code, 'code', 'invalid-reset-token')),
+      );
+
+      final weak = Harness((r) async =>
+          jsonResponse({'error': 'password must be at least 8 characters'}, 422));
+      addTearDown(weak.dispose);
+      await expectLater(
+        weak.repo.confirmPasswordReset(token: 'x', newPassword: 'short'),
+        throwsA(
+            isA<AuthFailure>().having((e) => e.code, 'code', 'weak-password')),
+      );
     });
   });
 

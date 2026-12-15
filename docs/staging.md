@@ -93,8 +93,10 @@ Run on a phone and a desktop browser against the staging URL.
 - [ ] Rollback to the previous release works.
 - [ ] No errors in `docker compose logs api` during the run.
 
-Known gaps: password-reset e-mails are not sent yet (no mail provider), and
-uploads are stored on the VM disk (backed up), not object storage.
+Password-reset e-mails are sent when `SMTP_HOST` is set in `.env` (any SMTP
+provider; the link points to `https://$STAGING_DOMAIN`). Without it, testers
+cannot reset passwords. Known gap: uploads are stored on the VM disk (backed
+up), not object storage.
 
 ## 7. Production
 

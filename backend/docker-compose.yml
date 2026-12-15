@@ -50,6 +50,14 @@ services:
       FIREBASE_AUTH_EMULATOR_HOST: ${FIREBASE_AUTH_EMULATOR_HOST:-}
       CORS_ALLOW_ORIGIN: ${CORS_ALLOW_ORIGIN:?}
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      # Password-reset email; see env/local.env.example (Mailpit profile).
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_TLS: ${SMTP_TLS:-none}
+      APP_PUBLIC_URL: ${APP_PUBLIC_URL:-}
       RATE_LIMIT_REQUESTS: ${RATE_LIMIT_REQUESTS:-120}
       RATE_LIMIT_WINDOW_SECONDS: ${RATE_LIMIT_WINDOW_SECONDS:-60}
       UPLOAD_DIR: /app/uploads
@@ -57,6 +65,17 @@ services:
       - uploads_data:/app/uploads
     ports:
       - "127.0.0.1:${API_HOST_PORT:-8080}:8080"
+
+  # Mailpit catches every email the API sends (nothing is delivered).
+  # Start with `docker compose --profile mail up -d mailpit`; inbox at
+  # http://localhost:8025.
+  mailpit:
+    profiles: ["mail"]
+    image: axllent/mailpit:v1.21
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
 
   # MinIO is optional: the API stores uploads in the uploads_data volume and
   # does not use it. MinIO removed minio/minio and minio/mc from Docker Hub,

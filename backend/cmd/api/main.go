@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"github.com/ablearning/api/internal/mailer"
 	"github.com/ablearning/api/internal/media"
 	"log"
 	"net/http"
@@ -96,13 +97,25 @@ func main() {
 	media.Configure(mediaSigner)
 
 	authSvc := auth.NewService(auth.NewRepository(db), cfg.JWTSecret)
-	if cfg.Env == "dev" || cfg.Env == "test" {
-		// Local/test only: no mail server exists, so the token is logged.
+	switch {
+	case cfg.SMTPHost != "":
+		sender, err := mailer.NewSMTP(mailer.Config{
+			Host: cfg.SMTPHost, Port: cfg.SMTPPort,
+			Username: cfg.SMTPUsername, Password: cfg.SMTPPassword,
+			From: cfg.SMTPFrom, TLS: cfg.SMTPTLS,
+		})
+		if err != nil {
+			log.Fatal(err)
+		}
+		authSvc.WithResetNotifier(mailer.ResetNotifier(sender, cfg.AppPublicURL))
+		log.Printf("auth: password reset emails via SMTP %s:%s (tls=%s)", cfg.SMTPHost, cfg.SMTPPort, cfg.SMTPTLS)
+	case cfg.Env == "dev" || cfg.Env == "test":
+		// Local/test without a mail server: the token is logged.
 		authSvc.WithResetNotifier(func(email, token string) {
 			log.Printf("DEV password reset token for %s: %s", email, token)
 		})
-	} else {
-		log.Printf("auth: no email sender configured; password reset emails are not delivered")
+	default:
+		log.Printf("auth: SMTP_HOST not set; password reset emails are not delivered")
 	}
 	switch {
 	case cfg.FirebaseProjectID == "":
