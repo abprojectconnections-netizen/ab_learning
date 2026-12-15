@@ -56,6 +56,7 @@ paths:
         '400': { $ref: '#/components/responses/E400' }
         '401': { $ref: '#/components/responses/E401' }
         '403': { $ref: '#/components/responses/E403' }
+        '429': { $ref: '#/components/responses/E429' }
   /api/v1/auth/register:
     post:
       tags: ["Auth"]
@@ -73,6 +74,7 @@ paths:
         '400': { $ref: '#/components/responses/E400' }
         '409': { $ref: '#/components/responses/E409' }
         '422': { $ref: '#/components/responses/E422' }
+        '429': { $ref: '#/components/responses/E429' }
   /api/v1/auth/firebase:
     post:
       tags: ["Auth"]
@@ -93,6 +95,7 @@ paths:
         '403': { $ref: '#/components/responses/E403' }
         '409': { $ref: '#/components/responses/E409' }
         '503': { $ref: '#/components/responses/E503' }
+        '429': { $ref: '#/components/responses/E429' }
   /api/v1/auth/refresh:
     post:
       tags: ["Auth"]
@@ -148,6 +151,7 @@ paths:
           description: Accepted
           content: { application/json: { schema: { type: object } } }
         '400': { $ref: '#/components/responses/E400' }
+        '429': { $ref: '#/components/responses/E429' }
   /api/v1/auth/password/reset:
     post:
       tags: ["Auth"]
@@ -163,6 +167,7 @@ paths:
           description: No content
         '400': { $ref: '#/components/responses/E400' }
         '422': { $ref: '#/components/responses/E422' }
+        '429': { $ref: '#/components/responses/E429' }
   /api/v1/me/password:
     put:
       tags: ["Auth"]
@@ -1964,6 +1969,7 @@ components:
     E413: { description: "Too large", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
     E415: { description: "Unsupported media type", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
     E422: { description: "Validation failed", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    E429: { description: "Too many attempts from this client or for this account; retry after the Retry-After header (seconds)", headers: { Retry-After: { schema: { type: integer } } }, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
     E502: { description: "Payment provider error", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
     E503: { description: "Unavailable", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   schemas:

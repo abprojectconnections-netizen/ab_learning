@@ -14,6 +14,7 @@ production.
 | Payments | Test mode only: `PAYMENT_MODE` must be `sandbox`, and Stripe keys must be `sk_test_`/`rk_test_`. Live keys are refused in code | `config.Validate` |
 | Seed | `cmd/seed` refuses production. The first super admin comes from `bootstrap-admin.sh`, which refuses once any super admin exists | `backend/cmd/seed`, `backend/cmd/bootstrap-admin` |
 | Migrations | Versioned, applied at API start, tested on MySQL 8 in CI | `backend/db/migrations` |
+| Abuse limits | Per client IP (real IP behind the proxy via `TRUSTED_PROXIES`): 120 requests/min overall; 20 failed logins per 15 min; 10 failed logins per account per 15 min; 10 sign-ups per hour; 5 reset requests per 15 min and 3 reset emails per address per hour; 10 bad reset links per 15 min. Over the limit: HTTP 429 with `Retry-After` | `backend/internal/auth/throttle.go`, `internal/clientip` |
 | E-mail | Password reset sends a one-hour, single-use link over SMTP (STARTTLS or TLS required in production). Local inbox: Mailpit (`docker compose --profile mail up -d mailpit`) | `backend/internal/mailer` |
 | Health | `GET /api/v1/health` returns 200 only when MySQL answers | `cmd/api/main.go` |
 | Backups | Nightly dump + uploads, `backup-now.sh`, `restore.sh` | `deploy/staging/` |
@@ -40,8 +41,12 @@ production.
 
 ## 3. Known limits (acceptable for launch, revisit with growth)
 
-- Rate limiting is per API process (in memory). That is fine for one API
-  container, but more instances need a shared store (e.g. Redis).
+- Rate limiting and the login/reset-email limits are per API process (in
+  memory). That is fine for one API container, but more instances need a
+  shared store (e.g. Redis), and a restart clears the counters.
+- An account is locked for 15 minutes after 10 wrong passwords, from any
+  address. Someone who knows a user's email can keep that user locked out;
+  the user can still reset the password by email.
 - Uploads live on the server disk (backed up), not object storage.
 - `GET /admin/dashboard` sums all orders per request (~100 ms with 150k orders).
 - The Flutter app can still use Firebase as a fallback backend. Decide whether

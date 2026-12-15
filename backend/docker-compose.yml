@@ -49,6 +49,7 @@ services:
       FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:-}
       FIREBASE_AUTH_EMULATOR_HOST: ${FIREBASE_AUTH_EMULATOR_HOST:-}
       CORS_ALLOW_ORIGIN: ${CORS_ALLOW_ORIGIN:?}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       # Password-reset email; see env/local.env.example (Mailpit profile).
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-1025}

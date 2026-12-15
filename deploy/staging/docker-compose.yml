@@ -49,6 +49,10 @@ services:
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       SANDBOX_PAY_ENABLED: ${SANDBOX_PAY_ENABLED:-true}
       FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:-}
+      # The API port is not published: only Caddy (and the other containers on
+      # this compose network) reach it, so the Docker private ranges are the
+      # proxy. Caddy replaces X-Forwarded-For from untrusted clients.
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-172.16.0.0/12,192.168.0.0/16}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USERNAME: ${SMTP_USERNAME:-}

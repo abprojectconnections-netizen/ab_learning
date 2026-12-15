@@ -42,6 +42,8 @@ func TestValidateRequiresProductionSecretsAndOrigins(t *testing.T) {
 		{"short payment webhook secret", func(c *Config) { c.PaymentWebhookSecret = "short" }},
 		{"firebase auth emulator", func(c *Config) { c.FirebaseAuthEmulatorHost = "127.0.0.1:9099" }},
 		{"sandbox pay endpoint", func(c *Config) { c.SandboxPayEnabled = true }},
+		{"trust every proxy", func(c *Config) { c.TrustedProxies = "0.0.0.0/0" }},
+		{"invalid trusted proxy", func(c *Config) { c.TrustedProxies = "caddy" }},
 		{"no SMTP host", func(c *Config) { c.SMTPHost = "" }},
 		{"no SMTP from", func(c *Config) { c.SMTPFrom = "" }},
 		{"unencrypted SMTP", func(c *Config) { c.SMTPTLS = "none" }},
@@ -115,6 +117,17 @@ func TestSandboxPayAllowedInStaging(t *testing.T) {
 	}
 	if err := c.Validate(); err != nil {
 		t.Fatalf("staging with SANDBOX_PAY_ENABLED rejected: %v", err)
+	}
+}
+
+func TestTrustedProxies(t *testing.T) {
+	dev := Config{Env: "dev", MaxVideoMB: 1, RateLimitRequests: 1, RateLimitWindowSec: 1, PaymentMode: "sandbox", TrustedProxies: "0.0.0.0/0"}
+	if err := dev.Validate(); err != nil {
+		t.Fatalf("dev may trust everything: %v", err)
+	}
+	dev.TrustedProxies = "not-an-ip"
+	if err := dev.Validate(); err == nil {
+		t.Fatal("an invalid proxy must be rejected in every environment")
 	}
 }
 

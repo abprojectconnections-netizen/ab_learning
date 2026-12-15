@@ -209,6 +209,31 @@ void main() {
       expect(jsonDecode(h.requests.single.body), {'email': 'ada@example.test'});
     });
 
+    test('429 from login, register and forgot becomes a Thai AuthFailure',
+        () async {
+      final h = Harness((r) async =>
+          jsonResponse({'error': 'too many attempts, try again later'}, 429));
+      addTearDown(h.dispose);
+      final tooMany = throwsA(isA<AuthFailure>()
+          .having((e) => e.code, 'code', 'too-many-attempts')
+          .having((e) => e.message, 'message', contains('15 นาที')));
+
+      await expectLater(
+          h.repo.signIn(email: 'ada@example.test', password: 'x'), tooMany);
+      await expectLater(
+          h.repo.register(
+              email: 'ada@example.test',
+              password: 'Password123!',
+              firstName: 'Ada',
+              lastName: 'Lee'),
+          tooMany);
+      await expectLater(h.repo.sendPasswordReset('ada@example.test'), tooMany);
+      await expectLater(
+          h.repo.confirmPasswordReset(token: 't', newPassword: 'NewPass123!'),
+          tooMany);
+      expect(h.tokens.access, isNull);
+    });
+
     test('confirmPasswordReset posts the token and new password', () async {
       final h = Harness((r) async => http.Response('', 204));
       addTearDown(h.dispose);

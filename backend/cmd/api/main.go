@@ -15,6 +15,7 @@ import (
 	"github.com/ablearning/api/internal/admin"
 	"github.com/ablearning/api/internal/auth"
 	"github.com/ablearning/api/internal/certificate"
+	"github.com/ablearning/api/internal/clientip"
 	"github.com/ablearning/api/internal/config"
 	"github.com/ablearning/api/internal/corporate"
 	"github.com/ablearning/api/internal/courses"
@@ -127,7 +128,7 @@ func main() {
 		authSvc.WithFirebase(firebaseauth.NewGoogleVerifier(cfg.FirebaseProjectID, nil))
 		log.Printf("auth: Firebase sign-in enabled for project %s", cfg.FirebaseProjectID)
 	}
-	auth.Register(mux, guard, authSvc)
+	auth.Register(mux, guard, authSvc, auth.NewThrottle())
 	notification.Register(mux, guard, notification.NewRepository(db))
 	review.Register(mux, guard, review.NewRepository(db))
 	order.Register(mux, guard, order.NewRepository(db))
@@ -210,9 +211,15 @@ func main() {
 	mux.Handle("GET /uploads/", mediaSigner.Protect(http.StripPrefix("/uploads/",
 		http.FileServer(instructor.NoListFS{FS: http.Dir(cfg.UploadDir)}))))
 
+	// Validated in config.Load.
+	proxies, _ := clientip.Parse(cfg.TrustedProxies)
+	if cfg.TrustedProxies != "" {
+		log.Printf("client IP: trusting X-Forwarded-For from %s", cfg.TrustedProxies)
+	}
 	srv := &http.Server{
-		Addr:              ":" + cfg.Port,
-		Handler:           middleware.Common(cfg.CORSAllowOrigin, platform.RateLimit(cfg.RateLimitRequests, time.Duration(cfg.RateLimitWindowSec)*time.Second)(mux)),
+		Addr: ":" + cfg.Port,
+		Handler: proxies.Middleware(middleware.Common(cfg.CORSAllowOrigin,
+			platform.RateLimit(cfg.RateLimitRequests, time.Duration(cfg.RateLimitWindowSec)*time.Second)(mux))),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       0, // large video uploads
 		IdleTimeout:       60 * time.Second,
