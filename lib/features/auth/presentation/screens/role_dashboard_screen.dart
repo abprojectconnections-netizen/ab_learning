@@ -5,6 +5,16 @@ import '../../../../core/config/api_config.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/router/role_guard.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/app_button.dart';
+import '../../../../core/widgets/app_hero_banner.dart';
+import '../../../../core/widgets/app_loading.dart';
+import '../../../../core/widgets/app_modal.dart';
+import '../../../../core/widgets/app_page.dart';
+import '../../../../core/widgets/app_section.dart';
+import '../../../../core/widgets/app_stat_card.dart';
+import '../../../../core/widgets/app_toast.dart';
+import '../../../../core/widgets/empty_state.dart';
+import '../../../../core/widgets/error_state.dart';
 import '../../../marketplace/presentation/providers/course_providers.dart';
 import '../../../workspace/domain/workspace_models.dart';
 import '../../../workspace/presentation/providers/workspace_providers.dart';
@@ -36,55 +46,49 @@ class _RoleDashboardScreenState extends ConsumerState<RoleDashboardScreen> {
   Widget build(BuildContext context) {
     final spec = _spec(widget.role);
     if (spec == null) {
-      return const Scaffold(body: Center(child: Text('ไม่พบหน้าสำหรับสิทธิ์นี้')));
+      return const AppPage(title: 'แดชบอร์ด', body: AppEmptyState(message: 'ไม่พบหน้าสำหรับสิทธิ์นี้'));
     }
     final tabs = spec.tabs;
     _selectedTab = _selectedTab.clamp(0, tabs.length - 1);
-    final width = MediaQuery.sizeOf(context).width;
     final metrics = _metricValues();
-    return Scaffold(
-      backgroundColor: AppColors.gray50,
-      appBar: AppBar(
-        title: Text(spec.title),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 16),
-            child: Center(
-                child: Chip(
-                    avatar: const Icon(Icons.verified_user_outlined, size: 17),
-                    label: Text(spec.roleLabel))),
-          ),
-        ],
-      ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1180),
-          child: ListView(
-            padding: EdgeInsets.all(width < 600 ? 16 : 28),
-            children: [
-              _HeroPanel(spec: spec, count: metrics.primary),
-              const SizedBox(height: 20),
-              _metricsGrid(metrics.items),
-              const SizedBox(height: 24),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(children: [
-                  for (var i = 0; i < tabs.length; i++) ...[
-                    if (i > 0) const SizedBox(width: 8),
-                    ChoiceChip(
-                        label: Text(tabs[i]),
-                        selected: _selectedTab == i,
-                        onSelected: (_) => setState(() => _selectedTab = i)),
-                  ]
-                ]),
-              ),
-              const SizedBox(height: 16),
-              _content(),
-            ],
-          ),
+    return AppPage(
+      title: spec.title,
+      actions: [
+        // The role is in the menu on phones; the chip only fits wider screens.
+        if (MediaQuery.sizeOf(context).width >= 600)
+        Padding(
+          padding: const EdgeInsets.only(right: 16),
+          child: Center(
+              child: Chip(
+                  avatar: const Icon(Icons.verified_user_outlined, size: 17, color: AppColors.primary),
+                  label: Text(roleLabelTh(widget.role)))),
         ),
-      ),
+      ],
       floatingActionButton: _actionFor(),
+      children: [
+        AppHeroBanner(
+            heading: spec.heading,
+            description: spec.description,
+            metricValue: '${metrics.primary}',
+            metricLabel: 'รายการหลัก'),
+        AppStatGrid(cards: [
+          for (final m in metrics.items) AppStatCard(label: m.$1, value: m.$2, icon: m.$3),
+        ]),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(children: [
+            for (var i = 0; i < tabs.length; i++) ...[
+              if (i > 0) const SizedBox(width: 8),
+              ChoiceChip(
+                  label: Text(tabs[i]),
+                  selected: _selectedTab == i,
+                  onSelected: (_) => setState(() => _selectedTab = i)),
+            ]
+          ]),
+        ),
+        const SizedBox(height: 16),
+        _content(),
+      ],
     );
   }
 
@@ -135,54 +139,6 @@ class _RoleDashboardScreenState extends ConsumerState<RoleDashboardScreen> {
       default:
         return (primary: 0, items: const <(String, String, IconData)>[]);
     }
-  }
-
-  /// Cards size to their content, so they stay compact on wide screens (a
-  /// grid aspect ratio made them very tall) and never clip larger text.
-  Widget _metricsGrid(List<(String, String, IconData)> values) {
-    Widget card((String, String, IconData) item) => Card(
-          margin: EdgeInsets.zero,
-          elevation: 0,
-          color: Colors.white,
-          shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: const BorderSide(color: AppColors.gray200)),
-          child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(children: [
-                CircleAvatar(
-                    backgroundColor: AppColors.primary.withValues(alpha: .09),
-                    child: Icon(item.$3, color: AppColors.primary)),
-                const SizedBox(width: 14),
-                Expanded(
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                      Text(item.$2,
-                          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-                      Text(item.$1, style: const TextStyle(color: AppColors.gray600)),
-                    ])),
-              ])),
-        );
-    return LayoutBuilder(builder: (context, constraints) {
-      if (constraints.maxWidth < 540) {
-        return Column(children: [
-          for (final (i, item) in values.indexed) ...[
-            if (i > 0) const SizedBox(height: 12),
-            card(item),
-          ]
-        ]);
-      }
-      return IntrinsicHeight(
-        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          for (final (i, item) in values.indexed) ...[
-            if (i > 0) const SizedBox(width: 12),
-            Expanded(child: card(item)),
-          ]
-        ]),
-      );
-    });
   }
 
   // ---- content -------------------------------------------------------------
@@ -352,7 +308,8 @@ class _RoleDashboardScreenState extends ConsumerState<RoleDashboardScreen> {
             return _tile(p.instructorName, '฿${p.amount.toStringAsFixed(2)}$when', p.isPending ? 'รอจ่าย' : 'จ่ายแล้ว',
                 Icons.account_balance_wallet_outlined,
                 trailing: p.isPending
-                    ? TextButton(onPressed: () => _confirmPayout(p), child: const Text('บันทึกว่าจ่ายแล้ว'))
+                    ? AppButton(
+                        label: 'บันทึกว่าจ่ายแล้ว', variant: AppButtonVariant.secondary, onPressed: () => _confirmPayout(p))
                     : null);
           }, empty: 'ยังไม่มีคำขอถอนเงิน'),
         ]));
@@ -378,16 +335,14 @@ class _RoleDashboardScreenState extends ConsumerState<RoleDashboardScreen> {
             decoration: const InputDecoration(labelText: 'เลขอ้างอิงการโอน'),
           ),
         ]),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('ยกเลิก')),
-          FilledButton(
-            onPressed: () {
-              final v = controller.text.trim();
-              if (v.length >= 3) Navigator.pop(context, v);
-            },
-            child: const Text('บันทึก'),
-          ),
-        ],
+        actions: AppModal.actions(
+          onCancel: () => Navigator.pop(context),
+          confirmLabel: 'บันทึก',
+          onConfirm: () {
+            final v = controller.text.trim();
+            if (v.length >= 3) Navigator.pop(context, v);
+          },
+        ),
       ),
     );
     controller.dispose();
@@ -405,7 +360,7 @@ class _RoleDashboardScreenState extends ConsumerState<RoleDashboardScreen> {
       return _catalogPanel('ตั้งค่าระบบ', 'แก้ไขได้เฉพาะค่าที่ระบบใช้งานจริง ค่าอื่นแสดงแหล่งที่มาเพื่อความโปร่งใส', _settingsList);
     }
     if (_selectedTab == 0) {
-      return _panel('Role directory', 'เปลี่ยนบทบาทผู้ใช้ ทุกการเปลี่ยนแปลงถูกบันทึกใน audit log',
+      return _panel('บัญชีและบทบาท', 'เปลี่ยนบทบาทผู้ใช้ ทุกการเปลี่ยนแปลงถูกบันทึกใน audit log',
           _asyncList<AdminUser>(ref.watch(adminUsersProvider), (u) {
         return _tile(u.displayName.isEmpty ? u.email : u.displayName, u.email, _roleLabel(u.role), Icons.admin_panel_settings_outlined,
             trailing: PopupMenuButton<String>(
@@ -418,7 +373,7 @@ class _RoleDashboardScreenState extends ConsumerState<RoleDashboardScreen> {
                 child: const Icon(Icons.more_vert)));
       }));
     }
-    return _panel('Audit log', 'ประวัติการดำเนินการสำคัญของระบบ',
+    return _panel('บันทึกการตรวจสอบ', 'ประวัติการดำเนินการสำคัญของระบบ',
         _asyncList<AuditEntry>(ref.watch(auditLogProvider), (e) {
       final t = e.createdAt;
       final when = t == null ? '' : ' · ${t.day}/${t.month} ${t.hour}:${t.minute.toString().padLeft(2, '0')}';
@@ -428,15 +383,9 @@ class _RoleDashboardScreenState extends ConsumerState<RoleDashboardScreen> {
 
   // ---- shared widgets & helpers -----------------------------------------------
 
-  Widget _loading() => const Padding(padding: EdgeInsets.all(20), child: Center(child: CircularProgressIndicator()));
+  Widget _loading() => const AppLoading();
 
-  Widget _error(VoidCallback retry) => Padding(
-      padding: const EdgeInsets.all(20),
-      child: Center(
-          child: Column(children: [
-        const Text('โหลดข้อมูลไม่สำเร็จ'),
-        TextButton(onPressed: retry, child: const Text('ลองใหม่')),
-      ])));
+  Widget _error(VoidCallback retry) => AppErrorState(message: 'โหลดข้อมูลไม่สำเร็จ', onRetry: retry);
 
   Widget _asyncList<T>(AsyncValue<List<T>> async, Widget Function(T) item, {String empty = 'ยังไม่มีรายการ'}) {
     return async.when(
@@ -444,39 +393,21 @@ class _RoleDashboardScreenState extends ConsumerState<RoleDashboardScreen> {
       error: (e, _) => _error(() {}),
       data: (items) {
         if (items.isEmpty) {
-          return empty.isEmpty
-              ? const SizedBox.shrink()
-              : Padding(padding: const EdgeInsets.all(20), child: Center(child: Text(empty)));
+          return empty.isEmpty ? const SizedBox.shrink() : AppEmptyState(message: empty);
         }
         return Column(children: [for (final i in items) item(i)]);
       },
     );
   }
 
-  Widget _panel(String title, String subtitle, Widget child) => Card(
-        elevation: 0,
-        color: Colors.white,
-        shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18), side: const BorderSide(color: AppColors.gray200)),
-        child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 19)),
-              const SizedBox(height: 4),
-              Text(subtitle, style: const TextStyle(color: AppColors.gray600)),
-              const SizedBox(height: 12),
-              child,
-            ])),
-      );
+  Widget _panel(String title, String subtitle, Widget child) =>
+      AppSectionCard(title: title, subtitle: subtitle, child: child);
 
-  Widget _tile(String title, String detail, String status, IconData icon, {Widget? trailing}) => Card(
-        elevation: 0,
-        color: AppColors.gray50,
-        child: ListTile(
-            leading: CircleAvatar(backgroundColor: Colors.white, child: Icon(icon, color: AppColors.primary)),
-            title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
-            subtitle: Text([detail, status].where((s) => s.trim().isNotEmpty).join(' · ')),
-            trailing: trailing),
+  Widget _tile(String title, String detail, String status, IconData icon, {Widget? trailing}) => AppListItem(
+        icon: icon,
+        title: title,
+        subtitle: [detail, status].where((s) => s.trim().isNotEmpty).join(' · '),
+        trailing: trailing,
       );
 
   /// Runs a repository action, refreshes the affected providers and reports
@@ -499,12 +430,12 @@ class _RoleDashboardScreenState extends ConsumerState<RoleDashboardScreen> {
             decoration: const InputDecoration(labelText: 'เหตุผล (บันทึกใน audit log)'),
           ),
         ]),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('ยกเลิก')),
-          FilledButton(
-              onPressed: () => Navigator.pop(context, controller.text.trim()),
-              child: const Text('ยกเลิกการผูก')),
-        ],
+        actions: AppModal.actions(
+          onCancel: () => Navigator.pop(context),
+          confirmLabel: 'ยกเลิกการผูก',
+          isDanger: true,
+          onConfirm: () => Navigator.pop(context, controller.text.trim()),
+        ),
       ),
     );
     controller.dispose();
@@ -543,7 +474,8 @@ class _RoleDashboardScreenState extends ConsumerState<RoleDashboardScreen> {
         return _tile('${p.orderCode} · ${_baht(p.amount)}', '${p.userEmail} · ${p.method}$when$refunded', _paymentLabel(p.status),
             Icons.receipt_long_outlined,
             trailing: p.canRefund
-                ? TextButton.icon(onPressed: () => _refund(p), icon: const Icon(Icons.undo), label: const Text('คืนเงิน'))
+                ? AppButton(
+                label: 'คืนเงิน', icon: Icons.undo, variant: AppButtonVariant.secondary, onPressed: () => _refund(p))
                 : null);
       }, empty: 'ยังไม่มีการชำระเงิน');
 
@@ -725,20 +657,8 @@ class _RoleDashboardScreenState extends ConsumerState<RoleDashboardScreen> {
   }
 
   Future<bool> _confirmDelete(String message) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('ยืนยันการลบ'),
-        content: Text('$message\nการลบนี้ย้อนกลับไม่ได้'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('ยกเลิก')),
-          FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('ลบ')),
-        ],
-      ),
-    );
+    final ok = await AppModal.confirm(context,
+        title: 'ยืนยันการลบ', message: '$message\nการลบนี้ย้อนกลับไม่ได้', confirmLabel: 'ลบ', isDanger: true);
     return ok == true;
   }
 
@@ -813,7 +733,7 @@ class _RoleDashboardScreenState extends ConsumerState<RoleDashboardScreen> {
 
   void _toast(String text) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text), behavior: SnackBarBehavior.floating));
+    AppToast.show(context, text);
   }
 
   Widget? _actionFor() {
@@ -861,10 +781,11 @@ class _RoleDashboardScreenState extends ConsumerState<RoleDashboardScreen> {
                   SizedBox(height: 200, width: 320, child: _CoursePicker(selected: selectedCourses)),
                 ],
               ]),
-              actions: [
-                TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('ยกเลิก')),
-                FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('บันทึก')),
-              ],
+              actions: AppModal.actions(
+                onCancel: () => Navigator.pop(dialogContext, false),
+                confirmLabel: 'บันทึก',
+                onConfirm: () => Navigator.pop(dialogContext, true),
+              ),
             ));
     final first = _titleController.text.trim();
     final second = _detailController.text.trim();
@@ -891,11 +812,11 @@ const _allRoles = [
 String _roleLabel(String role) => switch (role) {
       'learner' => 'ผู้เรียน',
       'instructor' => 'ผู้สอน',
-      'corporate_admin' => 'Corporate Admin',
-      'corporate_manager' => 'Corporate Manager',
+      'corporate_admin' => 'ผู้ดูแลองค์กร',
+      'corporate_manager' => 'ผู้จัดการทีม',
       'employer' => 'นายจ้าง',
       'admin' => 'ผู้ดูแลระบบ',
-      'super_admin' => 'Super Admin',
+      'super_admin' => 'ผู้ดูแลระบบสูงสุด',
       'manager' => 'ผู้จัดการทีม',
       'member' => 'สมาชิก',
       _ => role,
@@ -932,84 +853,37 @@ class _RoleSpec {
 
 _RoleSpec? _spec(UserRole role) => switch (role) {
       UserRole.corporateAdmin => const _RoleSpec(
-          'Corporate Admin Dashboard',
+          'แดชบอร์ดองค์กร',
           'จัดการการเรียนรู้ทั้งองค์กร',
           'จัดทีม วางแผนทักษะ และติดตามผลการเรียนรู้ในพื้นที่เดียว',
           'Corporate Admin',
           ['สมาชิก', 'แผนการเรียน', 'รายงาน']),
       UserRole.corporateManager => const _RoleSpec(
-          'Corporate Manager Dashboard',
+          'แดชบอร์ดทีม',
           'พัฒนาทีมด้วยการเรียนรู้',
           'ติดตามความคืบหน้าและมอบหมายการเรียนให้ทีม',
           'Corporate Manager',
           ['ทีมของฉัน', 'แผนการเรียน', 'ความคืบหน้า']),
       UserRole.employer => const _RoleSpec(
-          'Employer Dashboard',
+          'แดชบอร์ดนายจ้าง',
           'สรรหาคนที่ใช่ให้ทีม',
           'จัดการประกาศงานและติดตามผู้สมัครในทุกขั้นตอน',
           'Employer',
           ['ตำแหน่งงาน', 'ผู้สมัคร']),
       UserRole.admin => const _RoleSpec(
-          'Administration Dashboard',
+          'แดชบอร์ดผู้ดูแลระบบ',
           'ดูแลคุณภาพแพลตฟอร์ม',
           'จัดการบัญชี ตรวจสอบคอร์ส และติดตามกิจกรรมระบบ',
           'Administration',
           ['บัญชีผู้ใช้', 'ตรวจสอบคอร์ส', 'ธุรกรรม', 'การชำระเงิน', 'รีวิว', 'หมวดหมู่']),
       UserRole.superAdmin => const _RoleSpec(
-          'Super Admin Dashboard',
+          'แดชบอร์ดผู้ดูแลระบบสูงสุด',
           'กำกับนโยบายและสิทธิ์ระบบ',
           'ตรวจสอบบทบาทและ audit trail ด้วยสิทธิ์ระดับสูงแบบจำกัด',
           'Super Admin',
-          ['Role directory', 'Audit logs', 'บทบาทและสิทธิ์', 'ตั้งค่าระบบ']),
+          ['บัญชีและบทบาท', 'บันทึกการตรวจสอบ', 'บทบาทและสิทธิ์', 'ตั้งค่าระบบ']),
       _ => null,
     };
-
-class _HeroPanel extends StatelessWidget {
-  const _HeroPanel({required this.spec, required this.count});
-  final _RoleSpec spec;
-  final int count;
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(24),
-        decoration: BoxDecoration(
-            gradient: const LinearGradient(
-                colors: [Color(0xFF2649D8), Color(0xFF5478FF)]),
-            borderRadius: BorderRadius.circular(20)),
-        child: Row(children: [
-          Expanded(
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                Text(spec.heading,
-                    style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 25,
-                        fontWeight: FontWeight.bold)),
-                const SizedBox(height: 8),
-                Text(spec.description,
-                    style:
-                        const TextStyle(color: Colors.white70, fontSize: 15)),
-              ])),
-          const SizedBox(width: 16),
-          if (MediaQuery.sizeOf(context).width > 550)
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: .15),
-                  borderRadius: BorderRadius.circular(16)),
-              child: Column(children: [
-                Text('$count',
-                    style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 28,
-                        fontWeight: FontWeight.bold)),
-                const Text('รายการหลัก',
-                    style: TextStyle(color: Colors.white70))
-              ]),
-            ),
-        ]),
-      );
-}
 
 /// Checklist of published courses used when composing a learning path.
 class _CoursePicker extends ConsumerStatefulWidget {
@@ -1138,10 +1012,11 @@ class _FormDialogState extends State<_FormDialog> {
             ),
         ]),
       ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('ยกเลิก')),
-        FilledButton(onPressed: _save, child: Text(widget.saveLabel)),
-      ],
+      actions: AppModal.actions(
+        onCancel: () => Navigator.pop(context),
+        confirmLabel: widget.saveLabel,
+        onConfirm: _save,
+      ),
     );
   }
 }
@@ -1182,15 +1057,14 @@ class _PermissionDialogState extends State<_PermissionDialog> {
             ),
         ]),
       ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('ยกเลิก')),
-        FilledButton(
-            onPressed: () => Navigator.pop(context, [
-                  for (final p in widget.overview.permissions)
-                    if (_selected.contains(p.code)) p.code,
-                ]),
-            child: const Text('บันทึก')),
-      ],
+      actions: AppModal.actions(
+        onCancel: () => Navigator.pop(context),
+        confirmLabel: 'บันทึก',
+        onConfirm: () => Navigator.pop(context, [
+          for (final p in widget.overview.permissions)
+            if (_selected.contains(p.code)) p.code,
+        ]),
+      ),
     );
   }
 }

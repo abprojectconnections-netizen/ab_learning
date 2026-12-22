@@ -1,5 +1,6 @@
 // lib/features/auth/presentation/screens/login_screen.dart
 import 'package:flutter/material.dart';
+import '../../../../core/widgets/app_auth_layout.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../domain/auth_failure.dart';
@@ -54,14 +55,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('เข้าสู่ระบบ')),
-      body: Center(
-        child: SizedBox(
-          width: 400,
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.xl),
-            child: Column(
+    return AppAuthLayout(
+      title: 'เข้าสู่ระบบ',
+      subtitle: 'ยินดีต้อนรับกลับ เข้าสู่ระบบเพื่อเรียนต่อ',
+      child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 AppFormField(
@@ -82,11 +79,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ),
                 ),
                 if (_error != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                    child: Text(_error!,
-                        style: const TextStyle(color: Colors.red)),
-                  ),
+                  AppInlineError(_error!),
                 AppButton(
                   label: 'เข้าสู่ระบบ',
                   isLoading: _loading,
@@ -100,9 +93,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 ),
               ],
             ),
-          ),
-        ),
-      ),
     );
   }
 }

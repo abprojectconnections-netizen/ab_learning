@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import '../../../../core/widgets/app_toast.dart';
+import '../../../../core/widgets/app_page.dart';
+import '../../../../core/widgets/app_section.dart';
+import '../../../../core/widgets/app_auth_layout.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -84,14 +88,8 @@ class _CourseInfoScreenState extends ConsumerState<CourseInfoScreen> {
   void _showMessage(String message) {
     if (!mounted) return;
 
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(message),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    AppToast.show(context, message);
   }
 
   @override
@@ -107,13 +105,14 @@ class _CourseInfoScreenState extends ConsumerState<CourseInfoScreen> {
   Widget build(BuildContext context) {
     final categoriesAsync = ref.watch(categoriesProvider);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('สร้างคอร์สใหม่'),
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(AppSpacing.xl),
-        child: Column(
+    return AppPage(
+      title: 'สร้างคอร์สใหม่',
+      maxWidth: 760,
+      children: [
+        AppSectionCard(
+          title: 'ข้อมูลคอร์ส',
+          subtitle: 'กรอกข้อมูลพื้นฐาน แล้วไปจัดบทเรียนในขั้นถัดไป',
+          child: Column(
           children: [
             AppFormField(
               label: 'ชื่อคอร์ส',
@@ -127,10 +126,7 @@ class _CourseInfoScreenState extends ConsumerState<CourseInfoScreen> {
             const SizedBox(height: AppSpacing.md),
             categoriesAsync.when(
               loading: () => const LinearProgressIndicator(),
-              error: (error, stackTrace) => const Text(
-                'โหลดหมวดหมู่ไม่สำเร็จ',
-                style: TextStyle(color: Colors.red),
-              ),
+              error: (error, stackTrace) => const AppInlineError('โหลดหมวดหมู่ไม่สำเร็จ'),
               data: (categories) => AppFormField(
                 label: 'หมวดหมู่',
                 type: AppFormFieldType.select,
@@ -171,8 +167,9 @@ class _CourseInfoScreenState extends ConsumerState<CourseInfoScreen> {
               onPressed: _saving ? null : _saveDraft,
             ),
           ],
+          ),
         ),
-      ),
+      ],
     );
   }
 }

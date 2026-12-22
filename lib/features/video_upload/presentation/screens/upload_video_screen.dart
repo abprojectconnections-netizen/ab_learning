@@ -2,6 +2,9 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/app_page.dart';
+import '../../../../core/widgets/app_section.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/video_upload_repository.dart';
 import '../providers/video_upload_providers.dart';
@@ -84,10 +87,12 @@ class _UploadVideoScreenState extends ConsumerState<UploadVideoScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text('อัปโหลดวิดีโอ: ${_lectureTitle()}')),
-      body: Padding(
-        padding: const EdgeInsets.all(AppSpacing.xl),
+    return AppPage(
+      title: 'อัปโหลดวิดีโอ: ${_lectureTitle()}',
+      maxWidth: 760,
+      children: [AppSectionCard(
+        title: 'ไฟล์วิดีโอ',
+        subtitle: 'รองรับไฟล์วิดีโอไม่เกิน 500 MB',
         child: Column(
           children: [
             InkWell(
@@ -95,11 +100,16 @@ class _UploadVideoScreenState extends ConsumerState<UploadVideoScreen> {
               child: Container(
                 height: 160,
                 decoration: BoxDecoration(
-                  border: Border.all(color: Colors.grey),
-                  borderRadius: BorderRadius.circular(8),
+                  color: AppColors.gray50,
+                  border: Border.all(color: AppColors.gray300),
+                  borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
                 ),
                 child: Center(
-                  child: Text(_uploading ? 'กำลังอัปโหลด...' : 'กดเพื่อเลือกไฟล์วิดีโอ (ไม่เกิน 500 MB)', style: AppTextStyles.bodyMedium),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    const Icon(Icons.cloud_upload_outlined, size: 40, color: AppColors.primary),
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(_uploading ? 'กำลังอัปโหลด...' : 'กดเพื่อเลือกไฟล์วิดีโอ (ไม่เกิน 500 MB)', style: AppTextStyles.bodyMedium),
+                  ]),
                 ),
               ),
             ),
@@ -115,7 +125,7 @@ class _UploadVideoScreenState extends ConsumerState<UploadVideoScreen> {
               onChanged: _uploading ? null : (v) => _togglePreview(v ?? false),
               title: const Text('ตั้งเป็น Preview ฟรี'),
             ),
-            const Spacer(),
+            const SizedBox(height: AppSpacing.lg),
             AppButton(
               label: 'เสร็จสิ้น',
               fullWidth: true,
@@ -123,7 +133,7 @@ class _UploadVideoScreenState extends ConsumerState<UploadVideoScreen> {
             ),
           ],
         ),
-      ),
+      )],
     );
   }
 }

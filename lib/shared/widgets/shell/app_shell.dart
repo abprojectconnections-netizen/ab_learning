@@ -3,405 +3,343 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/router/role_guard.dart';
-import '../../../core/widgets/mock_mode_banner.dart';
 import '../../../core/router/route_paths.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../core/widgets/mock_mode_banner.dart';
 import '../../../features/auth/presentation/providers/auth_providers.dart';
 import '../../../features/notification/presentation/providers/notification_provider.dart';
+import 'app_menu.dart';
 
-class _NavItem {
-  final String label;
-  final IconData icon;
-  final IconData activeIcon;
-  final String path;
-
-  const _NavItem(
-    this.label,
-    this.icon,
-    this.activeIcon,
-    this.path,
-  );
-}
-
-const _logout = '__logout';
-
-List<_NavItem> _itemsFor(UserRole role) => switch (role) {
-      UserRole.guest => const [
-          _NavItem(
-            'หน้าแรก',
-            Icons.home_outlined,
-            Icons.home_rounded,
-            RoutePaths.home,
-          ),
-          _NavItem(
-            'ค้นหา',
-            Icons.search_outlined,
-            Icons.search_rounded,
-            RoutePaths.search,
-          ),
-          _NavItem(
-            'ตรวจใบประกาศ',
-            Icons.verified_outlined,
-            Icons.verified_rounded,
-            RoutePaths.certificateVerify,
-          ),
-          _NavItem(
-            'เข้าสู่ระบบ',
-            Icons.login_outlined,
-            Icons.login_rounded,
-            RoutePaths.login,
-          ),
-        ],
-      UserRole.learner => const [
-          _NavItem(
-            'หน้าแรก',
-            Icons.home_outlined,
-            Icons.home_rounded,
-            RoutePaths.home,
-          ),
-          _NavItem(
-            'ค้นหา',
-            Icons.search_outlined,
-            Icons.search_rounded,
-            RoutePaths.search,
-          ),
-          _NavItem(
-            'การเรียน',
-            Icons.school_outlined,
-            Icons.school_rounded,
-            RoutePaths.progress,
-          ),
-          _NavItem(
-            'ใบประกาศ',
-            Icons.workspace_premium_outlined,
-            Icons.workspace_premium,
-            RoutePaths.myCertificates,
-          ),
-          _NavItem(
-            'โปรไฟล์',
-            Icons.person_outline,
-            Icons.person_rounded,
-            RoutePaths.profile,
-          ),
-          _NavItem(
-            'การแจ้งเตือน',
-            Icons.notifications_outlined,
-            Icons.notifications_rounded,
-            RoutePaths.notifications,
-          ),
-          _NavItem(
-            'ออกจากระบบ',
-            Icons.logout_outlined,
-            Icons.logout_rounded,
-            _logout,
-          ),
-        ],
-      UserRole.corporateAdmin => const [
-          _NavItem('องค์กร', Icons.dashboard_outlined,
-              Icons.dashboard_rounded, RoutePaths.corporateDashboard),
-          _NavItem('คอร์สทั้งหมด', Icons.storefront_outlined,
-              Icons.storefront_rounded, RoutePaths.home),
-          _NavItem('การแจ้งเตือน', Icons.notifications_outlined,
-              Icons.notifications_rounded, RoutePaths.notifications),
-          _NavItem(
-              'ออกจากระบบ', Icons.logout_outlined, Icons.logout_rounded, _logout),
-        ],
-      UserRole.corporateManager => const [
-          _NavItem('ทีมของฉัน', Icons.dashboard_outlined, Icons.dashboard_rounded,
-              RoutePaths.corporateDashboard),
-          _NavItem('คอร์สทั้งหมด', Icons.storefront_outlined,
-              Icons.storefront_rounded, RoutePaths.home),
-          _NavItem('การแจ้งเตือน', Icons.notifications_outlined,
-              Icons.notifications_rounded, RoutePaths.notifications),
-          _NavItem(
-              'ออกจากระบบ', Icons.logout_outlined, Icons.logout_rounded, _logout),
-        ],
-      UserRole.employer => const [
-          _NavItem('สรรหาบุคลากร', Icons.dashboard_outlined,
-              Icons.dashboard_rounded, RoutePaths.employerDashboard),
-          _NavItem('คอร์สทั้งหมด', Icons.storefront_outlined,
-              Icons.storefront_rounded, RoutePaths.home),
-          _NavItem('การแจ้งเตือน', Icons.notifications_outlined,
-              Icons.notifications_rounded, RoutePaths.notifications),
-          _NavItem(
-              'ออกจากระบบ', Icons.logout_outlined, Icons.logout_rounded, _logout),
-        ],
-      UserRole.admin => const [
-          _NavItem('ผู้ดูแลระบบ', Icons.admin_panel_settings_outlined,
-              Icons.admin_panel_settings_rounded, RoutePaths.adminDashboard),
-          _NavItem('คอร์สทั้งหมด', Icons.storefront_outlined,
-              Icons.storefront_rounded, RoutePaths.home),
-          _NavItem('การแจ้งเตือน', Icons.notifications_outlined,
-              Icons.notifications_rounded, RoutePaths.notifications),
-          _NavItem(
-              'ออกจากระบบ', Icons.logout_outlined, Icons.logout_rounded, _logout),
-        ],
-      UserRole.superAdmin => const [
-          _NavItem('Super Admin', Icons.security_outlined,
-              Icons.security_rounded, RoutePaths.superAdminDashboard),
-          _NavItem('การแจ้งเตือน', Icons.notifications_outlined,
-              Icons.notifications_rounded, RoutePaths.notifications),
-          _NavItem(
-              'ออกจากระบบ', Icons.logout_outlined, Icons.logout_rounded, _logout),
-        ],
-      UserRole.instructor => const [
-          _NavItem(
-            'แดชบอร์ด',
-            Icons.dashboard_outlined,
-            Icons.dashboard_rounded,
-            RoutePaths.instructorDashboard,
-          ),
-          _NavItem(
-            'สร้างคอร์ส',
-            Icons.add_box_outlined,
-            Icons.add_box_rounded,
-            RoutePaths.courseCreate,
-          ),
-          _NavItem(
-            'ยอดขาย',
-            Icons.bar_chart_outlined,
-            Icons.bar_chart_rounded,
-            RoutePaths.salesDashboard,
-          ),
-          _NavItem(
-            'รายได้',
-            Icons.account_balance_wallet_outlined,
-            Icons.account_balance_wallet_rounded,
-            RoutePaths.revenueBalance,
-          ),
-          _NavItem(
-            'หน้าแรก',
-            Icons.storefront_outlined,
-            Icons.storefront_rounded,
-            RoutePaths.home,
-          ),
-          _NavItem(
-            'การแจ้งเตือน',
-            Icons.notifications_outlined,
-            Icons.notifications_rounded,
-            RoutePaths.notifications,
-          ),
-          _NavItem(
-            'ออกจากระบบ',
-            Icons.logout_outlined,
-            Icons.logout_rounded,
-            _logout,
-          ),
-        ],
-    };
-
+/// The frame around every page: a side menu on tablets and desktops, a
+/// bottom bar on phones. Every role gets the same layout from [menuFor].
 class AppShell extends ConsumerWidget {
   final Widget child;
 
-  const AppShell({
-    super.key,
-    required this.child,
-  });
+  const AppShell({super.key, required this.child});
+
+  /// Phones show at most this many role items before "เมนู" (more).
+  static const _mobileMainSlots = 3;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final role = ref.watch(authStateProvider).role;
-    final items = _itemsFor(role);
-    final unread = role == UserRole.guest
-        ? 0
-        : (ref.watch(notificationProvider).valueOrNull ?? const [])
-            .where((n) => !n.isRead)
-            .length;
-    Widget navIcon(_NavItem item, IconData icon, {Color? color, double? size}) {
-      final base = Icon(icon, color: color, size: size);
-      if (item.path != RoutePaths.notifications || unread == 0) return base;
-      return Badge(
-        label: Text(unread > 99 ? '99+' : '$unread'),
-        child: base,
-      );
-    }
+    final auth = ref.watch(authStateProvider);
+    final role = auth.role;
+    final menu = menuFor(role);
+    final signedIn = role != UserRole.guest;
+    final unread = signedIn
+        ? (ref.watch(notificationProvider).valueOrNull ?? const []).where((n) => !n.isRead).length
+        : 0;
     final location = GoRouterState.of(context).uri.path;
 
-    int? selected;
-    var bestLen = -1;
-
-    for (var i = 0; i < items.length; i++) {
-      final path = items[i].path;
-
-      final matches = path == RoutePaths.home
-          ? location == path
-          : location.startsWith(path);
-
-      if (matches && path.length > bestLen) {
-        selected = i;
-        bestLen = path.length;
-      }
-    }
-
-    void onSelect(int index) {
-      final path = items[index].path;
-
-      if (path == _logout) {
-        ref.read(authRepositoryProvider).signOut();
-        context.go(RoutePaths.home);
-        return;
-      }
-
-      context.go(path);
+    void signOut() {
+      ref.read(authRepositoryProvider).signOut();
+      context.go(RoutePaths.home);
     }
 
     final width = MediaQuery.sizeOf(context).width;
-
-    // Desktop และ Tablet
-    if (width >= 600) {
-      final extended = width >= 1024;
-
-      return Scaffold(
-        backgroundColor: AppColors.gray50,
-        body: Row(
-          children: [
-            Container(
-              width: extended ? 260 : 80,
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                border: Border(
-                  right: BorderSide(
-                    color: AppColors.gray200,
-                    width: 1,
-                  ),
-                ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: extended ? 24 : 16,
-                      vertical: 24,
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: AppColors.primary,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: const Icon(
-                            Icons.school_rounded,
-                            color: Colors.white,
-                            size: 24,
-                          ),
-                        ),
-                        if (extended) ...[
-                          const SizedBox(width: 12),
-                          Text(
-                            'AB Learning',
-                            style: AppTextStyles.h3.copyWith(
-                              color: AppColors.gray900,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  const Divider(
-                    height: 1,
-                    color: AppColors.gray200,
-                  ),
-                  Expanded(
-                    child: ListView.builder(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: 16,
-                        horizontal: 12,
-                      ),
-                      itemCount: items.length,
-                      itemBuilder: (context, index) {
-                        final item = items[index];
-                        final isSelected = selected == index;
-
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 6),
-                          child: Material(
-                            color: isSelected
-                                ? AppColors.primary.withValues(alpha: 0.1)
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(12),
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(12),
-                              onTap: () => onSelect(index),
-                              child: Container(
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: extended ? 16 : 12,
-                                  vertical: 12,
-                                ),
-                                child: Row(
-                                  mainAxisAlignment: extended
-                                      ? MainAxisAlignment.start
-                                      : MainAxisAlignment.center,
-                                  children: [
-                                    navIcon(
-                                      item,
-                                      isSelected ? item.activeIcon : item.icon,
-                                      color: isSelected
-                                          ? AppColors.primary
-                                          : AppColors.gray600,
-                                      size: 22,
-                                    ),
-                                    if (extended) ...[
-                                      const SizedBox(width: 14),
-                                      Expanded(
-                                        child: Text(
-                                          item.label,
-                                          style:
-                                              AppTextStyles.bodyMedium.copyWith(
-                                            color: isSelected
-                                                ? AppColors.primary
-                                                : AppColors.gray700,
-                                            fontWeight: isSelected
-                                                ? FontWeight.bold
-                                                : FontWeight.w500,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-                child: Column(children: [
-              const MockModeBanner(),
-              Expanded(child: child),
-            ])),
-          ],
-        ),
-      );
-    }
-
-    // Mobile
-    return Scaffold(
-      body: Column(children: [
+    // The page's route barrier blocks the semantics of everything painted
+    // before it in the same container. Its own container keeps the side
+    // menu visible to screen readers (and to the browser tests).
+    final content = Semantics(
+      container: true,
+      explicitChildNodes: true,
+      child: Column(children: [
         const MockModeBanner(),
         Expanded(child: child),
       ]),
+    );
+
+    if (width >= 600) {
+      return Scaffold(
+        backgroundColor: AppColors.background,
+        body: Row(children: [
+          _SideMenu(
+            menu: menu,
+            extended: width >= 1024,
+            location: location,
+            unread: unread,
+            auth: auth,
+            onSignOut: signedIn ? signOut : null,
+          ),
+          Expanded(child: content),
+        ]),
+      );
+    }
+
+    // Phones: the first role items, notifications, then "เมนู" for the rest.
+    final all = menu.all;
+    final bar = <AppMenuItem>[
+      ...menu.main.take(signedIn ? _mobileMainSlots : menu.main.length),
+      if (signedIn) notificationsItem,
+    ];
+    final overflow = all.where((i) => !bar.contains(i)).toList();
+    final selectedAll = selectedIndex(all, location);
+    final selectedItem = selectedAll == null ? null : all[selectedAll];
+    var selected = selectedItem == null ? null : bar.indexOf(selectedItem);
+    if (selected == -1) selected = bar.length; // lives under "เมนู"
+
+    return Scaffold(
+      body: content,
       bottomNavigationBar: NavigationBar(
         selectedIndex: selected ?? 0,
-        onDestinationSelected: onSelect,
-        destinations: items
-            .map(
-              (item) => NavigationDestination(
-                icon: navIcon(item, item.icon),
-                selectedIcon: navIcon(item, item.activeIcon),
-                label: item.label,
-              ),
-            )
-            .toList(),
+        indicatorColor: selected == null ? Colors.transparent : null,
+        onDestinationSelected: (i) {
+          if (i < bar.length) {
+            context.go(bar[i].path);
+          } else {
+            _showMoreSheet(context, overflow, location, auth, signOut);
+          }
+        },
+        destinations: [
+          for (final item in bar)
+            NavigationDestination(
+              icon: _badged(item, Icon(item.icon), unread),
+              selectedIcon: _badged(item, Icon(item.activeIcon), unread),
+              label: item.barLabel,
+              tooltip: item.label,
+            ),
+          if (signedIn)
+            const NavigationDestination(
+              icon: Icon(Icons.menu_rounded),
+              selectedIcon: Icon(Icons.menu_open_rounded),
+              label: 'เมนู',
+              tooltip: 'เมนูทั้งหมด',
+            ),
+        ],
       ),
     );
   }
+
+  void _showMoreSheet(BuildContext context, List<AppMenuItem> items, String location,
+      AuthState auth, VoidCallback signOut) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheet) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(AppSpacing.lg, 0, AppSpacing.lg, AppSpacing.lg),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            _AccountCard(auth: auth),
+            const SizedBox(height: AppSpacing.md),
+            for (final item in items)
+              _MenuTile(
+                item: item,
+                selected: selectedIndex([item], location) != null,
+                extended: true,
+                unread: 0,
+                onTap: () {
+                  Navigator.pop(sheet);
+                  context.go(item.path);
+                },
+              ),
+            const Divider(height: AppSpacing.xl),
+            _SignOutTile(extended: true, onTap: () {
+              Navigator.pop(sheet);
+              signOut();
+            }),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+Widget _badged(AppMenuItem item, Widget icon, int unread) {
+  if (item.path != RoutePaths.notifications || unread == 0) return icon;
+  return Badge(label: Text(unread > 99 ? '99+' : '$unread'), child: icon);
+}
+
+class _SideMenu extends StatelessWidget {
+  final AppMenu menu;
+  final bool extended;
+  final String location;
+  final int unread;
+  final AuthState auth;
+  final VoidCallback? onSignOut;
+
+  const _SideMenu({
+    required this.menu,
+    required this.extended,
+    required this.location,
+    required this.unread,
+    required this.auth,
+    required this.onSignOut,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final all = menu.all;
+    final selected = selectedIndex(all, location);
+    Widget tile(AppMenuItem item) => _MenuTile(
+          item: item,
+          selected: selected != null && all[selected] == item,
+          extended: extended,
+          unread: unread,
+          onTap: () => context.go(item.path),
+        );
+
+    return Container(
+      width: extended ? 260 : 80,
+      decoration: const BoxDecoration(
+        color: AppColors.surface,
+        border: Border(right: BorderSide(color: AppColors.gray200)),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: extended ? AppSpacing.xl : AppSpacing.lg, vertical: AppSpacing.xl),
+          child: Row(children: [
+            Container(
+              padding: const EdgeInsets.all(AppSpacing.sm),
+              decoration: BoxDecoration(
+                gradient: AppColors.heroGradient,
+                borderRadius: BorderRadius.circular(AppSpacing.radiusControl),
+              ),
+              child: const Icon(Icons.school_rounded, color: Colors.white, size: 24),
+            ),
+            if (extended) ...[
+              const SizedBox(width: AppSpacing.md),
+              Text('AB Learning', style: AppTextStyles.h3),
+            ],
+          ]),
+        ),
+        const Divider(height: 1),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg, horizontal: AppSpacing.md),
+            children: [
+              for (final item in menu.main) tile(item),
+              if (menu.account.isNotEmpty) ...[
+                if (extended)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.lg, AppSpacing.lg, AppSpacing.sm),
+                    child: Text('บัญชีของฉัน', style: AppTextStyles.caption.copyWith(fontWeight: FontWeight.w600)),
+                  )
+                else
+                  const Divider(height: AppSpacing.xl),
+                for (final item in menu.account) tile(item),
+              ],
+            ],
+          ),
+        ),
+        if (onSignOut != null) ...[
+          const Divider(height: 1),
+          Padding(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Column(children: [
+              if (extended) _AccountCard(auth: auth),
+              _SignOutTile(extended: extended, onTap: onSignOut!),
+            ]),
+          ),
+        ],
+      ]),
+    );
+  }
+}
+
+class _MenuTile extends StatelessWidget {
+  final AppMenuItem item;
+  final bool selected;
+  final bool extended;
+  final int unread;
+  final VoidCallback onTap;
+
+  const _MenuTile({
+    required this.item,
+    required this.selected,
+    required this.extended,
+    required this.unread,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final color = selected ? AppColors.primary : AppColors.gray600;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+      child: Tooltip(
+        message: extended ? '' : item.label,
+        child: Material(
+          color: selected ? AppColors.primarySoft : Colors.transparent,
+          borderRadius: BorderRadius.circular(AppSpacing.radiusControl),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(AppSpacing.radiusControl),
+            onTap: onTap,
+            child: Semantics(
+              button: true,
+              selected: selected,
+              label: item.label,
+              excludeSemantics: true,
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: extended ? AppSpacing.lg : AppSpacing.md, vertical: AppSpacing.md),
+                child: Row(
+                  mainAxisAlignment: extended ? MainAxisAlignment.start : MainAxisAlignment.center,
+                  children: [
+                    _badged(item, Icon(selected ? item.activeIcon : item.icon, color: color, size: 22), unread),
+                    if (extended) ...[
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(
+                        child: Text(
+                          item.label,
+                          style: AppTextStyles.bodyMedium.copyWith(
+                            color: selected ? AppColors.primary : AppColors.gray700,
+                            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AccountCard extends StatelessWidget {
+  final AuthState auth;
+  const _AccountCard({required this.auth});
+
+  @override
+  Widget build(BuildContext context) {
+    final name = (auth.displayName ?? '').trim().isNotEmpty ? auth.displayName!.trim() : (auth.email ?? '');
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+      child: Row(children: [
+        CircleAvatar(
+          radius: 18,
+          backgroundColor: AppColors.primarySoft,
+          child: Text(name.isEmpty ? '?' : name.characters.first.toUpperCase(),
+              style: AppTextStyles.bodyMedium.copyWith(color: AppColors.primary, fontWeight: FontWeight.w700)),
+        ),
+        const SizedBox(width: AppSpacing.md),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: AppTextStyles.bodyMedium.copyWith(fontWeight: FontWeight.w600, color: AppColors.gray800)),
+            Text(roleLabelTh(auth.role), style: AppTextStyles.caption),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+class _SignOutTile extends StatelessWidget {
+  final bool extended;
+  final VoidCallback onTap;
+  const _SignOutTile({required this.extended, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => _MenuTile(
+        item: const AppMenuItem('ออกจากระบบ', Icons.logout_outlined, Icons.logout_rounded, '__logout'),
+        selected: false,
+        extended: extended,
+        unread: 0,
+        onTap: onTap,
+      );
 }

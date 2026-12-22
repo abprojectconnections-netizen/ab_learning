@@ -1,6 +1,10 @@
 // lib/features/profile/presentation/screens/profile_edit_screen.dart
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import '../../../../core/widgets/app_modal.dart';
+import '../../../../core/widgets/app_loading.dart';
+import '../../../../core/widgets/app_page.dart';
+import '../../../../core/widgets/app_toast.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../data/profile_repository.dart';
@@ -36,12 +40,11 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
       await ref.read(authRepositoryProvider).signOut();
     } on AccountDeletionBlocked catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+        AppToast.show(context, e.message);
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('ลบบัญชีไม่สำเร็จ กรุณาลองใหม่')));
+        AppToast.show(context, 'ลบบัญชีไม่สำเร็จ กรุณาลองใหม่');
       }
     }
   }
@@ -56,8 +59,7 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
   Future<void> _save() async {
     final name = _nameCtrl.text.trim();
     if (name.isEmpty) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('กรุณากรอกชื่อที่แสดง')));
+      AppToast.show(context, 'กรุณากรอกชื่อที่แสดง');
       return;
     }
     final isInstructor = ref.read(authStateProvider).role == UserRole.instructor;
@@ -69,13 +71,11 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
           );
       ref.invalidate(myProfileProvider);
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('บันทึกสำเร็จ')));
+        AppToast.show(context, 'บันทึกสำเร็จ');
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('บันทึกไม่สำเร็จ กรุณาลองใหม่')));
+        AppToast.show(context, 'บันทึกไม่สำเร็จ กรุณาลองใหม่');
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -113,10 +113,10 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
       _bioCtrl.text = p.bio ?? '';
     });
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('แก้ไขโปรไฟล์')),
-      body: profile.isLoading
-          ? const Center(child: CircularProgressIndicator())
+    return AppPage(
+      title: 'แก้ไขโปรไฟล์',
+      padBody: false,body: profile.isLoading
+          ? const AppLoading()
           : SingleChildScrollView(
               padding: const EdgeInsets.all(AppSpacing.xl),
               child: Column(
@@ -147,10 +147,11 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
                     onPressed: _saving ? null : _save,
                   ),
                   const SizedBox(height: AppSpacing.xl),
-                  TextButton.icon(
+                  AppButton(
+                    label: 'ลบบัญชี',
+                    icon: Icons.delete_forever,
+                    variant: AppButtonVariant.danger,
                     onPressed: _deleteAccount,
-                    icon: const Icon(Icons.delete_forever, color: Colors.red),
-                    label: const Text('ลบบัญชี', style: TextStyle(color: Colors.red)),
                   ),
                 ],
               ),
@@ -190,16 +191,12 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
           TextField(controller: _confirm, autofocus: true),
         ],
       ),
-      actions: [
-        TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('ยกเลิก')),
-        TextButton(
-          onPressed: () =>
-              Navigator.pop(context, _confirm.text.trim() == 'DELETE'),
-          child: const Text('ลบบัญชี'),
-        ),
-      ],
+      actions: AppModal.actions(
+        onCancel: () => Navigator.pop(context, false),
+        confirmLabel: 'ลบบัญชี',
+        isDanger: true,
+        onConfirm: () => Navigator.pop(context, _confirm.text.trim() == 'DELETE'),
+      ),
     );
   }
 }

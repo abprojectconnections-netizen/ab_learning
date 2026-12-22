@@ -3,6 +3,7 @@ import 'package:ab_learning/features/auth/presentation/screens/role_dashboard_sc
 import 'package:ab_learning/features/marketplace/presentation/providers/course_providers.dart';
 import 'package:ab_learning/features/workspace/presentation/providers/workspace_providers.dart';
 import 'package:flutter/material.dart';
+import 'package:ab_learning/core/widgets/app_button.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'support/fake_workspace.dart';
@@ -114,7 +115,7 @@ void main() {
     expect(find.text('ข้อมูล · Data Science'), findsOneWidget);
 
     await tapVisible(tester, find.byTooltip('ลบหมวดหมู่'));
-    await tester.tap(find.widgetWithText(FilledButton, 'ลบ'));
+    await tester.tap(find.widgetWithText(AppButton, 'ลบ'));
     await tester.pumpAndSettle();
     expect(admin.categoryList, hasLength(1));
   });
@@ -127,7 +128,7 @@ void main() {
     await openTab(tester, 'รีวิว');
     expect(find.textContaining('spam link'), findsOneWidget);
     await tapVisible(tester, find.byTooltip('ลบรีวิว'));
-    await tester.tap(find.widgetWithText(FilledButton, 'ลบ'));
+    await tester.tap(find.widgetWithText(AppButton, 'ลบ'));
     await tester.pumpAndSettle();
     expect(admin.reviewList, isEmpty);
     expect(find.text('ไม่พบรีวิว'), findsOneWidget);

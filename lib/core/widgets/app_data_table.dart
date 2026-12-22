@@ -1,5 +1,8 @@
 // lib/core/widgets/app_data_table.dart
 import 'package:flutter/material.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_text_styles.dart';
+import 'app_loading.dart';
 import 'empty_state.dart';
 import 'error_state.dart';
 
@@ -28,16 +31,27 @@ class AppDataTable<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (isLoading) return const Center(child: CircularProgressIndicator());
+    if (isLoading) return const AppLoading();
     if (errorMessage != null) return AppErrorState(message: errorMessage!, onRetry: onRetry);
     final data = items ?? [];
     if (data.isEmpty) return AppEmptyState(message: emptyMessage);
 
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: DataTable(
-        columns: columns,
-        rows: data.map(rowBuilder).toList(),
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minWidth: constraints.maxWidth),
+            child: DataTable(
+              headingRowColor: const WidgetStatePropertyAll(AppColors.gray50),
+              headingTextStyle: AppTextStyles.bodyMedium.copyWith(fontWeight: FontWeight.w600, color: AppColors.gray700),
+              columns: columns,
+              rows: data.map(rowBuilder).toList(),
+            ),
+          ),
+        ),
       ),
     );
   }

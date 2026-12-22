@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/widgets/app_button.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../data/instructor_application_repository.dart';
@@ -66,8 +68,7 @@ class _InstructorApplicationCardState
             InstructorApplicationStatus.none => Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('สมัครเป็นผู้สอน',
-                      style: TextStyle(fontWeight: FontWeight.bold)),
+                  Text('สมัครเป็นผู้สอน', style: AppTextStyles.h3),
                   const SizedBox(height: AppSpacing.sm),
                   TextField(
                     controller: _experience,
@@ -78,9 +79,10 @@ class _InstructorApplicationCardState
                     ),
                   ),
                   const SizedBox(height: AppSpacing.sm),
-                  FilledButton(
+                  AppButton(
+                    label: 'ส่งใบสมัคร',
+                    isLoading: _submitting,
                     onPressed: _submitting ? null : _submit,
-                    child: Text(_submitting ? 'กำลังส่ง...' : 'ส่งใบสมัคร'),
                   ),
                 ],
               ),

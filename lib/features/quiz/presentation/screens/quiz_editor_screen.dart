@@ -1,5 +1,8 @@
 // lib/features/quiz/presentation/screens/quiz_editor_screen.dart
 import 'package:flutter/material.dart';
+import '../../../../core/widgets/app_loading.dart';
+import '../../../../core/widgets/app_page.dart';
+import '../../../../core/widgets/app_toast.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../marketplace/presentation/providers/course_providers.dart';
 import '../../domain/quiz_model.dart';
@@ -99,7 +102,7 @@ class _QuizEditorScreenState extends ConsumerState<QuizEditorScreen> {
   Future<void> _save() async {
     final error = _validate();
     if (error != null) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
+      AppToast.show(context, error);
       return;
     }
     setState(() => _saving = true);
@@ -124,12 +127,11 @@ class _QuizEditorScreenState extends ConsumerState<QuizEditorScreen> {
       ref.invalidate(courseQuizProvider(widget.courseId));
       if (mounted) {
         setState(() => _quizId = id);
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('บันทึกแบบทดสอบแล้ว')));
+        AppToast.show(context, 'บันทึกแบบทดสอบแล้ว');
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('บันทึกไม่สำเร็จ (แก้ไขได้เฉพาะคอร์สสถานะแบบร่าง)')));
+        AppToast.show(context, 'บันทึกไม่สำเร็จ (แก้ไขได้เฉพาะคอร์สสถานะแบบร่าง)');
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -140,14 +142,14 @@ class _QuizEditorScreenState extends ConsumerState<QuizEditorScreen> {
   Widget build(BuildContext context) {
     final course = ref.watch(editableCourseProvider(widget.courseId)).valueOrNull;
     final lectures = course?.sections.expand((s) => s.lectures).toList() ?? const [];
-    return Scaffold(
-      appBar: AppBar(title: const Text('แบบทดสอบท้ายบท')),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
+    return AppPage(
+      title: 'แบบทดสอบท้ายบท',
+      padBody: false,body: _loading
+          ? const AppLoading()
           : _loadFailed
               ? const AppErrorState(message: 'โหลดแบบทดสอบไม่สำเร็จ')
               : ListView(
-                  padding: const EdgeInsets.all(AppSpacing.lg),
+                  padding: AppPage.padding(context),
                   children: [
                     TextField(controller: _title, decoration: const InputDecoration(labelText: 'ชื่อแบบทดสอบ')),
                     const SizedBox(height: AppSpacing.md),
@@ -217,10 +219,11 @@ class _QuizEditorScreenState extends ConsumerState<QuizEditorScreen> {
               ]),
             ),
             if (q.options.length < 6)
-              TextButton.icon(
+              AppButton(
+                label: 'เพิ่มตัวเลือก',
+                icon: Icons.add,
+                variant: AppButtonVariant.ghost,
                 onPressed: () => setState(() => q.options.add(TextEditingController())),
-                icon: const Icon(Icons.add),
-                label: const Text('เพิ่มตัวเลือก'),
               ),
           ],
         ),

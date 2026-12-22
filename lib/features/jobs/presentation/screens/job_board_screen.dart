@@ -1,5 +1,10 @@
 // lib/features/jobs/presentation/screens/job_board_screen.dart
 import 'package:flutter/material.dart';
+import '../../../../core/widgets/app_section.dart';
+import '../../../../core/widgets/app_button.dart';
+import '../../../../core/widgets/app_loading.dart';
+import '../../../../core/widgets/app_page.dart';
+import '../../../../core/widgets/app_toast.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/job_board_providers.dart';
 import '../../../../core/widgets/empty_state.dart';
@@ -30,39 +35,38 @@ class _JobBoardScreenState extends ConsumerState<JobBoardScreen> {
 
   void _toast(String text) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+    AppToast.show(context, text);
   }
 
   @override
   Widget build(BuildContext context) {
     final jobs = ref.watch(openJobsProvider);
     final applied = ref.watch(appliedJobIdsProvider).valueOrNull ?? const <String>{};
-    return Scaffold(
-      appBar: AppBar(title: const Text('ตำแหน่งงานที่เปิดรับ')),
-      body: jobs.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+    return AppPage(
+      title: 'ตำแหน่งงานที่เปิดรับ',
+      padBody: false,body: jobs.when(
+        loading: () => const AppLoading(),
         error: (e, st) => AppErrorState(
             message: 'โหลดตำแหน่งงานไม่สำเร็จ',
             onRetry: () => ref.invalidate(openJobsProvider)),
         data: (items) => items.isEmpty
             ? const AppEmptyState(message: 'ยังไม่มีตำแหน่งงานที่เปิดรับ')
-            : ListView.separated(
+            : ListView.builder(
+                padding: AppPage.padding(context),
                 itemCount: items.length,
-                separatorBuilder: (_, __) => const Divider(height: 1),
                 itemBuilder: (context, i) {
                   final job = items[i];
                   final done = applied.contains(job.id);
-                  return ListTile(
-                    leading: const CircleAvatar(child: Icon(Icons.work_outline)),
-                    title: Text(job.title),
-                    subtitle: Text(job.location),
+                  return AppListItem(
+                    icon: Icons.work_outline,
+                    title: job.title,
+                    subtitle: job.location,
                     trailing: done
-                        ? const Chip(label: Text('สมัครแล้ว'))
-                        : FilledButton(
-                            onPressed: _applying.contains(job.id) ? null : () => _apply(job.id),
-                            child: _applying.contains(job.id)
-                                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                                : const Text('สมัคร'),
+                        ? const Chip(avatar: Icon(Icons.check, size: 16), label: Text('สมัครแล้ว'))
+                        : AppButton(
+                            label: 'สมัคร',
+                            isLoading: _applying.contains(job.id),
+                            onPressed: () => _apply(job.id),
                           ),
                   );
                 },

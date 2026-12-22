@@ -1,5 +1,6 @@
 // lib/features/auth/presentation/screens/register_screen.dart
 import 'package:flutter/material.dart';
+import '../../../../core/widgets/app_auth_layout.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../domain/auth_failure.dart';
@@ -68,14 +69,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('สมัครสมาชิก')),
-      body: Center(
-        child: SizedBox(
-          width: 400,
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.xl),
-            child: Column(
+    return AppAuthLayout(
+      title: 'สมัครสมาชิก',
+      subtitle: 'สร้างบัญชีเพื่อเริ่มเรียนกับ AB Learning',
+      child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 AppFormField(label: 'ชื่อ', controller: _firstCtrl),
@@ -93,10 +90,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                   title: const Text('ฉันยอมรับข้อตกลงการใช้งาน'),
                   controlAffinity: ListTileControlAffinity.leading,
                 ),
-                if (_error != null) Padding(
-                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                  child: Text(_error!, style: const TextStyle(color: Colors.red)),
-                ),
+                if (_error != null) AppInlineError(_error!),
                 AppButton(
                   label: 'สมัครสมาชิก',
                   isLoading: _loading,
@@ -110,9 +104,6 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 ),
               ],
             ),
-          ),
-        ),
-      ),
     );
   }
 }

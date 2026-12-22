@@ -12,7 +12,15 @@ class AppSpacing {
   static const double xxl = 32;
   static const double xxxl = 48;
 
-  // Radius
-  static const double radiusCard = 8;
+  // Radius: controls (buttons, inputs, menus) < cards < banners.
+  static const double radiusControl = 10;
+  static const double radiusCard = 16;
+  static const double radiusHero = 20;
   static const double radiusPill = 999;
+
+  // Page layout shared by every screen (see AppPage).
+  static const double pageMaxWidth = 1180;
+  static const double pagePaddingMobile = 16;
+  static const double pagePaddingWide = 28;
+  static const double sectionGap = 24;
 }

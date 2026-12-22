@@ -5,14 +5,18 @@ import '../theme/app_colors.dart';
 enum AppToastType { success, error, info }
 
 class AppToast {
-  static void show(BuildContext context, String message, {AppToastType type = AppToastType.info}) {
+  static void show(BuildContext context, String message, {AppToastType type = AppToastType.info}) =>
+      showOn(ScaffoldMessenger.of(context), message, type: type);
+
+  /// For callers that captured the messenger before an async gap.
+  static void showOn(ScaffoldMessengerState messenger, String message, {AppToastType type = AppToastType.info}) {
     final (icon, color) = switch (type) {
       AppToastType.success => (Icons.check_circle, AppColors.success),
       AppToastType.error => (Icons.error, AppColors.danger),
       AppToastType.info => (Icons.info, AppColors.primary),
     };
 
-    ScaffoldMessenger.of(context).showSnackBar(
+    messenger.showSnackBar(
       SnackBar(
         content: Row(
           children: [

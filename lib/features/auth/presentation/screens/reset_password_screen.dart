@@ -1,5 +1,6 @@
 // lib/features/auth/presentation/screens/reset_password_screen.dart
 import 'package:flutter/material.dart';
+import '../../../../core/widgets/app_auth_layout.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../domain/auth_failure.dart';
@@ -71,14 +72,10 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('ตั้งรหัสผ่านใหม่')),
-      body: Center(
-        child: SizedBox(
-          width: 400,
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.xl),
-            child: widget.token.trim().isEmpty
+    return AppAuthLayout(
+      title: 'ตั้งรหัสผ่านใหม่',
+      subtitle: 'กรอกรหัสผ่านใหม่สองครั้งให้ตรงกัน',
+      child: widget.token.trim().isEmpty
                 ? _message(
                     'ลิงก์นี้ไม่สมบูรณ์ กรุณาเปิดลิงก์จากอีเมลอีกครั้ง หรือขอลิงก์ใหม่',
                     buttonLabel: 'ขอลิงก์รีเซ็ตรหัสผ่านใหม่',
@@ -91,9 +88,6 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
                         route: RoutePaths.login,
                       )
                     : _form(),
-          ),
-        ),
-      ),
     );
   }
 
@@ -116,10 +110,7 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
         ),
         const SizedBox(height: AppSpacing.lg),
         if (_error != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-            child: Text(_error!, style: const TextStyle(color: Colors.red)),
-          ),
+          AppInlineError(_error!),
         AppButton(
           label: 'บันทึกรหัสผ่านใหม่',
           isLoading: _loading,

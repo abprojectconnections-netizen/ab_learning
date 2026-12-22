@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../../../core/widgets/app_loading.dart';
+import '../../../../core/widgets/app_page.dart';
+import '../../../../core/widgets/app_toast.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/certificate_providers.dart';
@@ -14,17 +17,17 @@ class MyCertificatesScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final certsAsync = ref.watch(myCertificatesProvider);
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('ใบประกาศนียบัตรของฉัน')),
-      body: certsAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+    return AppPage(
+      title: 'ใบประกาศนียบัตรของฉัน',
+      padBody: false,body: certsAsync.when(
+        loading: () => const AppLoading(),
         error: (e, st) => AppErrorState(
             message: 'โหลดใบประกาศไม่สำเร็จ',
             onRetry: () => ref.invalidate(myCertificatesProvider)),
         data: (certs) => certs.isEmpty
           ? const AppEmptyState(message: 'ยังไม่มีใบประกาศนียบัตร เรียนให้จบคอร์ส 100% และผ่าน Quiz เพื่อรับใบนี้')
           : ListView.builder(
-              padding: const EdgeInsets.all(AppSpacing.lg),
+              padding: AppPage.padding(context),
               itemCount: certs.length,
               itemBuilder: (c, i) {
                 final cert = certs[i];
@@ -42,9 +45,7 @@ class MyCertificatesScreen extends ConsumerWidget {
                     onDownload: () async {
                       await Clipboard.setData(ClipboardData(text: cert.verificationCode));
                       if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('คัดลอกรหัสตรวจสอบแล้ว')),
-                        );
+                        AppToast.show(context, 'คัดลอกรหัสตรวจสอบแล้ว');
                       }
                     },
                   ),

@@ -1,4 +1,9 @@
 import 'package:flutter/material.dart';
+import '../../../../core/widgets/app_auth_layout.dart';
+import '../../../../core/widgets/empty_state.dart';
+import '../../../../core/widgets/app_loading.dart';
+import '../../../../core/widgets/app_page.dart';
+import '../../../../core/widgets/app_toast.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../marketplace/presentation/providers/course_providers.dart';
@@ -26,10 +31,10 @@ class VideoLearningScreen extends ConsumerWidget {
     // ตรวจสอบสิทธิ์การเข้าเรียนจาก enrollments ใน Firestore
     final isEnrolled = ref.watch(isEnrolledProvider(courseId));
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('ห้องเรียนออนไลน์')),
-      body: courseAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+    return AppPage(
+      title: 'ห้องเรียนออนไลน์',
+      padBody: false,body: courseAsync.when(
+        loading: () => const AppLoading(),
         error: (e, st) => AppErrorState(message: 'โหลดคอร์สไม่สำเร็จ', onRetry: () => ref.invalidate(courseByIdProvider(courseId))),
         data: (course) {
           if (course == null) return const AppErrorState(message: 'ไม่พบคอร์สนี้');
@@ -82,11 +87,10 @@ class VideoLearningScreen extends ConsumerWidget {
                                           .read(certificateRepositoryProvider)
                                           .claimCertificate(courseId);
                                   if (issued) ref.invalidate(myCertificatesProvider);
-                                  messenger.showSnackBar(SnackBar(
-                                      content: Text('อัปเดตความคืบหน้าเป็น ${percent.toStringAsFixed(0)}%')));
+                                  AppToast.showOn(messenger, 'อัปเดตความคืบหน้าเป็น ${percent.toStringAsFixed(0)}%',
+                                      type: AppToastType.success);
                                 } catch (_) {
-                                  messenger.showSnackBar(const SnackBar(
-                                      content: Text('บันทึกความคืบหน้าไม่สำเร็จ')));
+                                  AppToast.showOn(messenger, 'บันทึกความคืบหน้าไม่สำเร็จ', type: AppToastType.error);
                                 }
                               },
                             ),
@@ -103,7 +107,7 @@ class VideoLearningScreen extends ConsumerWidget {
                           ],
                         ),
                       ] else ...[
-                        const Text('คุณยังไม่ได้ซื้อคอร์สนี้ กรุณาชำระเงินก่อนเพื่อปลดล็อกบทเรียนทั้งหมด', style: TextStyle(color: Colors.red)),
+                        const AppInlineError('คุณยังไม่ได้ซื้อคอร์สนี้ กรุณาชำระเงินก่อนเพื่อปลดล็อกบทเรียนทั้งหมด'),
                         const SizedBox(height: AppSpacing.sm),
                         AppButton(
                           label: 'ไปหน้าชำระเงิน',
@@ -125,7 +129,7 @@ class VideoLearningScreen extends ConsumerWidget {
                       selected: l.id == lectureId,
                       onTap: unlocked
                           ? () => context.go(RoutePaths.videoLearning.replaceFirst(':courseId', courseId).replaceFirst(':lectureId', l.id))
-                          : () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('กรุณาซื้อคอร์สเพื่อปลดล็อกบทเรียนนี้'))),
+                          : () => AppToast.show(context, 'กรุณาซื้อคอร์สเพื่อปลดล็อกบทเรียนนี้'),
                     );
                   }).toList(),
                 ),
@@ -156,16 +160,16 @@ class _LessonPlayer extends ConsumerWidget {
     return urlAsync.when(
       loading: () => const AspectRatio(
         aspectRatio: 16 / 9,
-        child: Center(child: CircularProgressIndicator()),
+        child: AppLoading(),
       ),
       error: (_, __) => const AspectRatio(
         aspectRatio: 16 / 9,
-        child: Center(child: Text('โหลดวิดีโอไม่สำเร็จ')),
+        child: AppErrorState(message: 'โหลดวิดีโอไม่สำเร็จ'),
       ),
       data: (url) => url == null
           ? const AspectRatio(
               aspectRatio: 16 / 9,
-              child: Center(child: Text('บทเรียนนี้ยังไม่มีวิดีโอ')),
+              child: AppEmptyState(message: 'บทเรียนนี้ยังไม่มีวิดีโอ', icon: Icons.videocam_off_outlined),
             )
           : VideoPlayerWidget(key: ValueKey(url), videoUrl: url),
     );
