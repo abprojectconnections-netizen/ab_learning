@@ -111,6 +111,12 @@ final adminReviewsProvider = FutureProvider.autoDispose<List<AdminReview>>((ref)
   return ref.watch(adminRepositoryProvider).reviews(query: f.query, maxRating: f.maxRating);
 });
 
+/// Report queue filter: open, reviewed, dismissed or all.
+final adminReportStatusProvider = StateProvider.autoDispose<String>((ref) => 'open');
+
+final adminContentReportsProvider = FutureProvider.autoDispose<List<AdminContentReport>>(
+    (ref) => ref.watch(adminRepositoryProvider).contentReports(status: ref.watch(adminReportStatusProvider)));
+
 final adminCategoriesProvider = FutureProvider.autoDispose<List<AdminCategory>>(
     (ref) => ref.watch(adminRepositoryProvider).categories());
 

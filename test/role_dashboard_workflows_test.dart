@@ -134,6 +134,23 @@ void main() {
     expect(find.text('ไม่พบรีวิว'), findsOneWidget);
   });
 
+  testWidgets('administrator removes a reported answer from the report queue', (tester) async {
+    tallView(tester);
+    final admin = FakeAdminRepository();
+    await tester.pumpWidget(_app(UserRole.admin, [adminRepositoryProvider.overrideWithValue(admin)]));
+    await tester.pumpAndSettle();
+    await openTab(tester, 'รายงานเนื้อหา');
+    expect(find.textContaining('คำตอบ: คำตอบหยาบคาย'), findsOneWidget);
+    expect(find.textContaining('เหตุผล: ไม่สุภาพ'), findsOneWidget);
+    await tapVisible(tester, find.byTooltip('ลบเนื้อหานี้'));
+    expect(find.text('การลบนี้ย้อนกลับไม่ได้'), findsOneWidget);
+    await tester.enterText(find.widgetWithText(TextField, 'หมายเหตุ (ไม่บังคับ)'), 'ไม่สุภาพ');
+    await tester.tap(find.widgetWithText(AppButton, 'ลบเนื้อหา'));
+    await tester.pumpAndSettle();
+    expect(admin.resolved, ['r1:remove']);
+    expect(find.text('ไม่มีรายงานที่รอตรวจสอบ'), findsOneWidget);
+  });
+
   testWidgets('administrator refunds a payment with a reason', (tester) async {
     tallView(tester);
     final admin = FakeAdminRepository();

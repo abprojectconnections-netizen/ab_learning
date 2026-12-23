@@ -14,6 +14,8 @@ import '../../../../core/widgets/app_page.dart';
 import '../../../../core/widgets/app_section.dart';
 import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/error_state.dart';
+import '../../../report/data/report_repository.dart';
+import '../../../report/presentation/report_dialog.dart';
 import '../../domain/question_model.dart';
 import '../providers/discussion_providers.dart';
 import 'discussion_widgets.dart';
@@ -118,7 +120,7 @@ class _QuestionThreadScreenState extends ConsumerState<QuestionThreadScreen> {
                     icon: const Icon(Icons.delete_outline, color: AppColors.danger),
                     onPressed: () => _deleteQuestion(t.question),
                   )
-                : null,
+                : ReportButton(target: ReportTarget.question, id: t.question.id),
             child: Text(t.question.content, style: AppTextStyles.bodyLarge),
           ),
           const SizedBox(height: AppSpacing.sectionGap),
@@ -174,7 +176,9 @@ class _AnswerCard extends StatelessWidget {
                 tooltip: 'ลบคำตอบ',
                 icon: const Icon(Icons.delete_outline, color: AppColors.danger),
                 onPressed: onDelete,
-              ),
+              )
+            else
+              ReportButton(target: ReportTarget.answer, id: a.id),
           ]),
           const SizedBox(height: AppSpacing.xs),
           Text(a.content, style: AppTextStyles.bodyMedium),

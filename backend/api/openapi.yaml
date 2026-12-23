@@ -1963,6 +1963,72 @@ paths:
         '403': { $ref: '#/components/responses/E403' }
         '404': { $ref: '#/components/responses/E404' }
         '409': { $ref: '#/components/responses/E409' }
+  /api/v1/reports:
+    post:
+      tags: ["Reports"]
+      summary: "Report a course, a course question (post) or an answer (comment); notifies admins. Reporting the same target again while open returns the existing report (200)."
+      operationId: postReports
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type": "object", "properties": {"target_type": {"type": "string", "enum": ["course", "post", "comment"]}, "target_id": {"type": "integer"}, "reason": {"type": "string", "minLength": 3, "maxLength": 500}}, "required": ["target_type", "target_id", "reason"]}
+      responses:
+        '200':
+          description: Already reported (open)
+          content: { application/json: { schema: { type: object } } }
+        '201':
+          description: Created
+          content: { application/json: { schema: { type: object } } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '422': { $ref: '#/components/responses/E422' }
+  /api/v1/admin/reports:
+    get:
+      tags: ["Admin"]
+      summary: "Content report queue, newest first"
+      operationId: getAdminReports
+      security: [{ bearerAuth: [] }]
+      x-roles: [ADMIN, SUPER_ADMIN]
+      x-permission: report.manage
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [open, reviewed, dismissed, all], default: open } }
+        - { name: limit, in: query, schema: { type: integer } }
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: array, items: { type: object } } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '422': { $ref: '#/components/responses/E422' }
+  /api/v1/admin/reports/{id}/resolve:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    post:
+      tags: ["Admin"]
+      summary: "Close a report and every other open report on the same target; 'remove' deletes the reported question or answer first. Notifies reporters, audit-logged."
+      operationId: postAdminReportsByIdResolve
+      security: [{ bearerAuth: [] }]
+      x-roles: [ADMIN, SUPER_ADMIN]
+      x-permission: report.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type": "object", "properties": {"status": {"type": "string", "enum": ["reviewed", "dismissed", "remove"]}, "note": {"type": "string", "maxLength": 500}}, "required": ["status"]}
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object } } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '409': { $ref: '#/components/responses/E409' }
+        '422': { $ref: '#/components/responses/E422' }
   /api/v1/admin/reviews:
     get:
       tags: ["Admin"]

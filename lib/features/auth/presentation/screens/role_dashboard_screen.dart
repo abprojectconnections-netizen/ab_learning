@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../core/config/api_config.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/router/role_guard.dart';
+import '../../../../core/router/route_paths.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_hero_banner.dart';
@@ -295,6 +297,8 @@ class _RoleDashboardScreenState extends ConsumerState<RoleDashboardScreen> {
         return _catalogPanel('รีวิว', 'ลบรีวิวที่ไม่เหมาะสม (คะแนนคอร์สคำนวณใหม่อัตโนมัติ)', _reviewsList);
       case 5:
         return _catalogPanel('หมวดหมู่คอร์ส', 'เพิ่ม แก้ไข และลบหมวดหมู่ที่ยังไม่มีคอร์สใช้งาน', _categoriesList);
+      case 6:
+        return _catalogPanel('รายงานเนื้อหา', 'ตรวจสอบสิ่งที่ผู้ใช้รายงาน: คอร์ส คำถาม และคำตอบ', _reportsList);
       default:
         return _panel('ธุรกรรม', 'ยอดขายของวันนี้และการจ่ายเงินผู้สอน', Column(children: [
           ref.watch(salesTodayProvider).when(
@@ -548,6 +552,87 @@ class _RoleDashboardScreenState extends ConsumerState<RoleDashboardScreen> {
                 }));
       }, empty: 'ไม่พบรีวิว'),
     ]);
+  }
+
+  static const _reportStatusLabels = {'open': 'รอตรวจสอบ', 'reviewed': 'ดำเนินการแล้ว', 'dismissed': 'ไม่พบปัญหา', 'all': 'ทั้งหมด'};
+  static const _reportTargetLabels = {'course': 'คอร์ส', 'post': 'คำถาม', 'comment': 'คำตอบ'};
+
+  Widget _reportsList() {
+    final status = ref.watch(adminReportStatusProvider);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Wrap(spacing: 8, children: [
+        for (final e in _reportStatusLabels.entries)
+          ChoiceChip(
+              label: Text(e.value),
+              selected: status == e.key,
+              onSelected: (_) => ref.read(adminReportStatusProvider.notifier).state = e.key),
+      ]),
+      const SizedBox(height: 8),
+      _asyncList<AdminContentReport>(ref.watch(adminContentReportsProvider), (r) {
+        final kind = _reportTargetLabels[r.targetType] ?? r.targetType;
+        final title = r.targetExists ? (r.targetTitle.isEmpty ? '(ไม่มีหัวข้อ)' : r.targetTitle) : '(ถูกลบแล้ว)';
+        final who = r.reporterName.isEmpty ? r.reporterEmail : r.reporterName;
+        final t = r.createdAt;
+        final when = t == null ? '' : ' · ${t.day}/${t.month}/${t.year}';
+        final note = r.reviewNote.isEmpty ? '' : ' · หมายเหตุ: ${r.reviewNote}';
+        return _tile('$kind: $title', 'เหตุผล: ${r.reason} · โดย $who$when$note', _reportStatusLabels[r.status] ?? r.status,
+            Icons.flag_outlined,
+            trailing: Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+              if (r.targetExists && (r.targetType == 'course' || r.questionId != '0'))
+                IconButton(
+                    tooltip: 'ดูเนื้อหาที่ถูกรายงาน',
+                    icon: const Icon(Icons.open_in_new),
+                    onPressed: () => context.push(r.targetType == 'course'
+                        ? RoutePaths.courseDetail.replaceFirst(':courseId', r.courseId)
+                        : RoutePaths.questionThread.replaceFirst(':questionId', r.questionId))),
+              if (r.isOpen) ...[
+                IconButton(
+                    tooltip: 'ปิดรายงาน: ไม่พบปัญหา',
+                    icon: const Icon(Icons.do_not_disturb_on_outlined),
+                    onPressed: () => _resolveReport(r, 'dismissed')),
+                IconButton(
+                    tooltip: 'ปิดรายงาน: ดำเนินการแล้ว',
+                    icon: const Icon(Icons.task_alt, color: AppColors.success),
+                    onPressed: () => _resolveReport(r, 'reviewed')),
+                if (r.canRemove)
+                  IconButton(
+                      tooltip: 'ลบเนื้อหานี้',
+                      icon: const Icon(Icons.delete_outline, color: AppColors.danger),
+                      onPressed: () => _resolveReport(r, 'remove')),
+              ],
+            ]));
+      }, empty: status == 'open' ? 'ไม่มีรายงานที่รอตรวจสอบ' : 'ไม่พบรายงาน'),
+    ]);
+  }
+
+  /// Asks for an optional note, then closes the report (and any other open
+  /// report on the same content).
+  Future<void> _resolveReport(AdminContentReport r, String action) async {
+    final note = TextEditingController();
+    final (title, confirm, danger) = switch (action) {
+      'remove' => ('ลบ${_reportTargetLabels[r.targetType] ?? ''}นี้และปิดรายงาน?', 'ลบเนื้อหา', true),
+      'dismissed' => ('ปิดรายงาน: ไม่พบปัญหา?', 'ไม่พบปัญหา', false),
+      _ => ('ปิดรายงาน: ดำเนินการแล้ว?', 'ดำเนินการแล้ว', false),
+    };
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('รายงานอื่นที่ยังเปิดอยู่ของเนื้อหาเดียวกันจะถูกปิดด้วย และผู้รายงานจะได้รับแจ้งผล'),
+          if (action == 'remove') const Text('การลบนี้ย้อนกลับไม่ได้'),
+          const SizedBox(height: 12),
+          TextField(controller: note, maxLength: 500, decoration: const InputDecoration(labelText: 'หมายเหตุ (ไม่บังคับ)')),
+        ]),
+        actions: AppModal.actions(
+            confirmLabel: confirm, isDanger: danger, onConfirm: () => Navigator.pop(ctx, true), onCancel: () => Navigator.pop(ctx, false)),
+      ),
+    );
+    // Not disposed here: the dialog's closing animation still reads it.
+    final text = note.text.trim();
+    if (ok != true) return;
+    await _run(() => ref.read(adminRepositoryProvider).resolveContentReport(r.id, action: action, note: text),
+        refresh: [adminContentReportsProvider, auditLogProvider], success: action == 'remove' ? 'ลบเนื้อหาและปิดรายงานแล้ว' : 'ปิดรายงานแล้ว');
   }
 
   Widget _categoriesList() => _asyncList<AdminCategory>(ref.watch(adminCategoriesProvider), (c) {
@@ -875,7 +960,7 @@ _RoleSpec? _spec(UserRole role) => switch (role) {
           'ดูแลคุณภาพแพลตฟอร์ม',
           'จัดการบัญชี ตรวจสอบคอร์ส และติดตามกิจกรรมระบบ',
           'Administration',
-          ['บัญชีผู้ใช้', 'ตรวจสอบคอร์ส', 'ธุรกรรม', 'การชำระเงิน', 'รีวิว', 'หมวดหมู่']),
+          ['บัญชีผู้ใช้', 'ตรวจสอบคอร์ส', 'ธุรกรรม', 'การชำระเงิน', 'รีวิว', 'หมวดหมู่', 'รายงานเนื้อหา']),
       UserRole.superAdmin => const _RoleSpec(
           'แดชบอร์ดผู้ดูแลระบบสูงสุด',
           'กำกับนโยบายและสิทธิ์ระบบ',

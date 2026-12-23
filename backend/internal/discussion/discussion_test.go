@@ -292,3 +292,30 @@ func TestDatabaseErrorsAre500(t *testing.T) {
 		t.Fatalf("%d", rec.Code)
 	}
 }
+
+func TestRemoveForModeration(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	ctx := context.Background()
+	mock.ExpectBegin()
+	mock.ExpectExec(`DELETE FROM community_posts WHERE id = \? AND course_tag_id IS NOT NULL`).WithArgs(int64(5)).WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectQuery(`SELECT post_id FROM comments WHERE id = \? FOR UPDATE`).WithArgs(int64(11)).WillReturnError(sql.ErrNoRows)
+	mock.ExpectCommit()
+	tx, _ := db.Begin()
+	if gone, err := Remove(ctx, tx, "post", 5); err != nil || !gone {
+		t.Fatalf("post: %v %v", gone, err)
+	}
+	if gone, err := Remove(ctx, tx, "comment", 11); err != nil || gone {
+		t.Fatalf("missing comment: %v %v", gone, err)
+	}
+	if _, err := Remove(ctx, tx, "course", 1); !errors.Is(err, ErrValidation) {
+		t.Fatalf("course: %v", err)
+	}
+	if err := CheckAccess(ctx, tx, 3, middleware.Principal{UserID: 7, Role: "LEARNER"}); err == nil {
+		t.Fatal("want error without a matching query")
+	}
+	_ = tx.Commit()
+}

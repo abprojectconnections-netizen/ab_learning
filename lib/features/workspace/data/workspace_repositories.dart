@@ -339,6 +339,14 @@ abstract class AdminRepository {
   Future<List<AdminReview>> reviews({String query = '', int maxRating = 0});
   Future<void> deleteReview(String reviewId);
 
+  /// Content reports; [status] is open, reviewed, dismissed or all.
+  Future<List<AdminContentReport>> contentReports({String status = 'open'});
+
+  /// Closes a report and every other open report on the same content:
+  /// [action] is 'reviewed', 'dismissed' or 'remove' (delete the reported
+  /// question or answer). Returns how many reports were closed.
+  Future<int> resolveContentReport(String reportId, {required String action, String note = ''});
+
   Future<List<AdminCategory>> categories();
 
   /// Creates a category, or edits it when [id] is given. An empty [slug] is
@@ -546,6 +554,12 @@ class FirebaseAdminRepository implements AdminRepository {
 
   @override
   Future<void> deleteReview(String reviewId) async => _goApiOnly();
+
+  @override
+  Future<List<AdminContentReport>> contentReports({String status = 'open'}) async => _goApiOnly();
+
+  @override
+  Future<int> resolveContentReport(String reportId, {required String action, String note = ''}) async => _goApiOnly();
 
   @override
   Future<List<AdminCategory>> categories() async => _goApiOnly();

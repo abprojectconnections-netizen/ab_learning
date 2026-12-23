@@ -83,3 +83,24 @@ func TestQuestionEvents(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestReportEvents(t *testing.T) {
+	db, mock, _ := sqlmock.New()
+	defer db.Close()
+	ok := sqlmock.NewResult(1, 1)
+	mock.ExpectExec(`INSERT INTO notifications .*'มีรายงานเนื้อหาใหม่'.*u.id <> rp.reporter_id`).WithArgs(TypeCourseSubmitted, int64(3)).WillReturnResult(ok)
+	mock.ExpectExec(`INSERT INTO notifications .*ไม่พบสิ่งที่ผิดกฎ.*IN \(\?\)`).WithArgs(TypeReportResolved, int64(3)).WillReturnResult(ok)
+	ctx := context.Background()
+	if err := ReportFiled(ctx, db, 3); err != nil {
+		t.Fatal(err)
+	}
+	if err := ReportsResolved(ctx, db, []int64{3}, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := ReportsResolved(ctx, db, nil, true); err != nil { // nothing to do, no query
+		t.Fatal(err)
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}

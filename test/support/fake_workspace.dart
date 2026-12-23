@@ -185,6 +185,25 @@ class FakeAdminRepository implements AdminRepository {
   @override
   Future<void> deleteReview(String reviewId) async => reviewList.removeWhere((r) => r.id == reviewId);
 
+  final List<AdminContentReport> reportList = [
+    const AdminContentReport(
+        id: 'r1', targetType: 'comment', targetId: '11', targetTitle: 'คำตอบหยาบคาย', targetExists: true,
+        courseId: '3', questionId: '5', reason: 'ไม่สุภาพ', reporterName: 'Ann', reporterEmail: 'ann@example.test',
+        status: 'open'),
+  ];
+  final resolved = <String>[];
+
+  @override
+  Future<List<AdminContentReport>> contentReports({String status = 'open'}) async =>
+      reportList.where((r) => status == 'all' || r.status == status).toList();
+
+  @override
+  Future<int> resolveContentReport(String reportId, {required String action, String note = ''}) async {
+    resolved.add('$reportId:$action');
+    reportList.removeWhere((r) => r.id == reportId);
+    return 1;
+  }
+
   final List<AdminCategory> categoryList = [
     const AdminCategory(id: '1', nameTh: 'โปรแกรมมิ่ง', nameEn: 'Programming', slug: 'programming', courseCount: 3),
   ];
