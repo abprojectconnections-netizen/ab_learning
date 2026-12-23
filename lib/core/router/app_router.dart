@@ -1,3 +1,6 @@
+import '../../features/discussion/presentation/screens/course_questions_screen.dart';
+import '../../features/discussion/presentation/screens/instructor_questions_screen.dart';
+import '../../features/discussion/presentation/screens/question_thread_screen.dart';
 import '../../features/workspace/presentation/screens/my_learning_paths_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -37,7 +40,7 @@ import '../../features/auth/presentation/screens/role_dashboard_screen.dart';
 
 // ใช้ prefix จริงของ URL (ไม่ใช่ pattern ที่มี :param)
 // /notifications needs a session but is open to every role.
-const _learnerPrefixes = ['/profile', '/my-learning', '/checkout', '/orders', '/jobs', '/notifications'];
+const _learnerPrefixes = ['/profile', '/my-learning', '/checkout', '/orders', '/jobs', '/notifications', '/questions'];
 const _guestOnly = [
   RoutePaths.login,
   RoutePaths.register,
@@ -69,6 +72,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       // Public course previews remain available to guests; quiz routes require login.
       final needsLogin = businessPrefix != null ||
           path.contains('/quiz/') ||
+          path.endsWith('/questions') ||
           _learnerPrefixes.any(path.startsWith);
 
       if (role == UserRole.guest && needsLogin) {
@@ -201,6 +205,18 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
               path: RoutePaths.payoutHistory,
               builder: (c, s) => const PayoutHistoryScreen()),
+          GoRoute(
+              path: RoutePaths.instructorQuestions,
+              builder: (c, s) => const InstructorQuestionsScreen()),
+          // Course Q&A (enrolled learners and the course's instructor)
+          GoRoute(
+              path: RoutePaths.courseQuestions,
+              builder: (c, s) =>
+                  CourseQuestionsScreen(courseId: s.pathParameters['courseId']!)),
+          GoRoute(
+              path: RoutePaths.questionThread,
+              builder: (c, s) =>
+                  QuestionThreadScreen(questionId: s.pathParameters['questionId']!)),
           GoRoute(
               path: RoutePaths.corporateDashboard,
               builder: (c, s) =>

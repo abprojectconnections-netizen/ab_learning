@@ -9,6 +9,7 @@ import '../../../enrollment/presentation/providers/enrollment_providers.dart';
 import '../../../../core/widgets/error_state.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/router/route_paths.dart';
+import '../../../../core/config/api_config.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/theme/app_spacing.dart';
@@ -22,6 +23,7 @@ class CourseDetailScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final courseAsync = ref.watch(courseByIdProvider(courseId));
     final isEnrolled = ref.watch(isEnrolledProvider(courseId));
+    final hasQa = ref.watch(useRestBackendProvider);
 
     return Scaffold(
       backgroundColor: AppColors.gray50,
@@ -140,6 +142,17 @@ class CourseDetailScreen extends ConsumerWidget {
                                   }
                                 },
                               ),
+                              if (isEnrolled && hasQa) ...[
+                                const SizedBox(height: AppSpacing.sm),
+                                AppButton(
+                                  label: 'ถาม-ตอบกับผู้สอน',
+                                  variant: AppButtonVariant.secondary,
+                                  fullWidth: true,
+                                  icon: Icons.forum_outlined,
+                                  onPressed: () => context.push(
+                                      RoutePaths.courseQuestions.replaceFirst(':courseId', course.id)),
+                                ),
+                              ],
                             ],
                           ),
                         ));

@@ -41,7 +41,12 @@ const _search = AppMenuItem('ค้นหา', Icons.search_outlined, Icons.sear
 const _verify = AppMenuItem(
     'ตรวจใบประกาศ', Icons.verified_outlined, Icons.verified_rounded, RoutePaths.certificateVerify);
 
-AppMenu menuFor(UserRole role) {
+const instructorQuestionsItem = AppMenuItem('คำถามจากผู้เรียน', Icons.forum_outlined,
+    Icons.forum_rounded, RoutePaths.instructorQuestions, short: 'คำถาม');
+
+/// [courseQa] is false in the Firebase demo build, which has no Q&A backend,
+/// so no menu item leads to a screen that cannot load.
+AppMenu menuFor(UserRole role, {bool courseQa = true}) {
   const account = [notificationsItem, _profile];
   return switch (role) {
     UserRole.guest => const AppMenu([
@@ -60,14 +65,15 @@ AppMenu menuFor(UserRole role) {
         AppMenuItem('แผนการเรียน', Icons.route_outlined, Icons.route_rounded, RoutePaths.myLearningPaths),
         AppMenuItem('ตำแหน่งงาน', Icons.work_outline, Icons.work_rounded, RoutePaths.jobs),
       ], account),
-    UserRole.instructor => const AppMenu([
-        AppMenuItem('แดชบอร์ด', Icons.dashboard_outlined, Icons.dashboard_rounded,
+    UserRole.instructor => AppMenu([
+        const AppMenuItem('แดชบอร์ด', Icons.dashboard_outlined, Icons.dashboard_rounded,
             RoutePaths.instructorDashboard),
-        AppMenuItem('สร้างคอร์ส', Icons.add_box_outlined, Icons.add_box_rounded, RoutePaths.courseCreate),
-        AppMenuItem('ยอดขาย', Icons.bar_chart_outlined, Icons.bar_chart_rounded, RoutePaths.salesDashboard),
-        AppMenuItem('รายได้', Icons.account_balance_wallet_outlined,
+        const AppMenuItem('สร้างคอร์ส', Icons.add_box_outlined, Icons.add_box_rounded, RoutePaths.courseCreate),
+        const AppMenuItem('ยอดขาย', Icons.bar_chart_outlined, Icons.bar_chart_rounded, RoutePaths.salesDashboard),
+        if (courseQa) instructorQuestionsItem,
+        const AppMenuItem('รายได้', Icons.account_balance_wallet_outlined,
             Icons.account_balance_wallet_rounded, RoutePaths.revenueBalance),
-        AppMenuItem('ประวัติการถอนเงิน', Icons.history_outlined, Icons.history_rounded,
+        const AppMenuItem('ประวัติการถอนเงิน', Icons.history_outlined, Icons.history_rounded,
             RoutePaths.payoutHistory),
         _courses,
       ], account),

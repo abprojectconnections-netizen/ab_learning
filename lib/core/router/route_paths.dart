@@ -21,6 +21,8 @@ class RoutePaths {
   static const myLearningPaths = '/my-learning/paths';
   static const checkout = '/checkout/:courseId';
   static const orderStatus = '/orders/:orderId';
+  static const courseQuestions = '/courses/:courseId/questions';
+  static const questionThread = '/questions/:questionId';
 
   static const instructorDashboard = '/instructor';
   static const courseCreate = '/instructor/courses/new';
@@ -32,6 +34,7 @@ class RoutePaths {
   static const salesDashboard = '/instructor/sales';
   static const revenueBalance = '/instructor/revenue';
   static const payoutHistory = '/instructor/revenue/history';
+  static const instructorQuestions = '/instructor/questions';
 
   static const corporateDashboard = '/corporate';
   static const employerDashboard = '/employer';
