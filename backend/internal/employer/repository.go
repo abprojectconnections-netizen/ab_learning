@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"github.com/ablearning/api/internal/notification"
 )
 
 var errAlreadyApplied = errors.New("already applied")
@@ -162,20 +163,30 @@ func (r *Repository) UpdateApplicationStatus(ctx context.Context, userID, applic
 	if err != nil {
 		return err
 	}
-	res, err := r.db.ExecContext(ctx, `UPDATE job_applications ja JOIN jobs j ON j.id = ja.job_id
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `UPDATE job_applications ja JOIN jobs j ON j.id = ja.job_id
 		SET ja.status = ? WHERE ja.id = ? AND j.employer_id = ?`, status, applicationID, employerID)
 	if err != nil {
 		return err
 	}
 	if count, _ := res.RowsAffected(); count == 0 {
+		// Unchanged status (no notification) or not this employer's application.
 		var exists int
-		err := r.db.QueryRowContext(ctx, `SELECT 1 FROM job_applications ja JOIN jobs j ON j.id = ja.job_id
+		err := tx.QueryRowContext(ctx, `SELECT 1 FROM job_applications ja JOIN jobs j ON j.id = ja.job_id
 			WHERE ja.id = ? AND j.employer_id = ?`, applicationID, employerID).Scan(&exists)
 		if err != nil {
 			return err
 		}
+		return tx.Commit()
 	}
-	return nil
+	if err := notification.ApplicationStatus(ctx, tx, applicationID, status); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // SetJobStatus opens or closes one of the employer's jobs.
@@ -299,6 +310,9 @@ func (r *Repository) Apply(ctx context.Context, userID, jobID int64) (int64, err
 	}
 	id, err := res.LastInsertId()
 	if err != nil {
+		return 0, err
+	}
+	if err := notification.JobApplied(ctx, tx, id); err != nil {
 		return 0, err
 	}
 	return id, tx.Commit()

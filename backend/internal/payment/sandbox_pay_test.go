@@ -33,6 +33,8 @@ func expectFulfil(mock sqlmock.Sqlmock) {
 	mock.ExpectExec("UPDATE payments SET status = 'success'").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("UPDATE orders SET status = 'paid'").WithArgs(int64(4)).WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("INSERT INTO enrollments .* ON DUPLICATE KEY UPDATE status = IF\\(enrollments.status = 'dropped'").WithArgs(int64(4)).WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec("INSERT INTO notifications").WithArgs("order_paid", int64(4)).WillReturnResult(sqlmock.NewResult(1, 1))
+	mock.ExpectExec("INSERT INTO notifications").WithArgs("sale", int64(4)).WillReturnResult(sqlmock.NewResult(1, 1))
 	expectEventDone(mock)
 }
 
@@ -59,6 +61,7 @@ func TestSandboxPayFailedResult(t *testing.T) {
 	expectPayment(mock, "pending")
 	mock.ExpectExec("UPDATE payments SET status = 'failed'").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("UPDATE orders SET status = 'failed'").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec("INSERT INTO notifications").WithArgs("order_failed", sqlmock.AnyArg()).WillReturnResult(sqlmock.NewResult(1, 1))
 	expectEventDone(mock)
 
 	rec := do(mux, "POST", "/api/v1/sandbox/orders/4/pay", `{"result":"failed"}`,

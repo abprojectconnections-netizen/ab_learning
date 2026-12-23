@@ -43,6 +43,7 @@ func TestRefundThroughProviderRecordsProviderRefund(t *testing.T) {
 	mock.ExpectExec("UPDATE orders SET status='refunded'").WithArgs(int64(50)).WillReturnResult(sqlmock.NewResult(0, 1))
 	// A full refund ends course access but keeps the enrollment row.
 	mock.ExpectExec("UPDATE enrollments e .*SET e.status = 'dropped'").WithArgs(int64(50)).WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec("INSERT INTO notifications .*สิทธิ์เข้าเรียนคอร์สนี้สิ้นสุดลง").WithArgs("refund", sqlmock.AnyArg(), int64(50)).WillReturnResult(sqlmock.NewResult(1, 1))
 	mock.ExpectExec("INSERT INTO audit_logs").WillReturnResult(sqlmock.NewResult(1, 1))
 	mock.ExpectCommit()
 
@@ -101,6 +102,7 @@ func TestPartialRefundKeepsCourseAccess(t *testing.T) {
 	defer db.Close()
 	expectRefundable(mock) // paid 700, already refunded 200
 	mock.ExpectExec("INSERT INTO refunds").WillReturnResult(sqlmock.NewResult(6, 1))
+	mock.ExpectExec("INSERT INTO notifications .*คืนเงิน").WithArgs("refund", sqlmock.AnyArg(), sqlmock.AnyArg()).WillReturnResult(sqlmock.NewResult(1, 1))
 	mock.ExpectExec("INSERT INTO audit_logs").WillReturnResult(sqlmock.NewResult(1, 1))
 	mock.ExpectCommit()
 

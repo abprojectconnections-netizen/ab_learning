@@ -51,11 +51,31 @@ func TestApplyEventSucceededFulfilsOrderAndEnrolls(t *testing.T) {
 	mock.ExpectExec("UPDATE payments SET status = 'success'").WithArgs(sqlmock.AnyArg(), int64(3)).WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("UPDATE orders SET status = 'paid'").WithArgs(int64(4)).WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("INSERT INTO enrollments .* ON DUPLICATE KEY UPDATE status = IF\\(enrollments.status = 'dropped'").WithArgs(int64(4)).WillReturnResult(sqlmock.NewResult(0, 2))
+	mock.ExpectExec("INSERT INTO notifications .*ชำระเงินสำเร็จ").WithArgs("order_paid", int64(4)).WillReturnResult(sqlmock.NewResult(1, 1))
+	mock.ExpectExec("INSERT INTO notifications .*มียอดขายใหม่").WithArgs("sale", int64(4)).WillReturnResult(sqlmock.NewResult(1, 1))
 	expectEventDone(mock)
 
 	out, err := r.ApplyEvent(context.Background(), "sandbox", evt("payment.succeeded", 10050), []byte(`{}`))
 	if err != nil || out != OutcomeProcessed {
 		t.Fatalf("ApplyEvent = %q, %v", out, err)
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestApplyEventRollsBackWhenTheNotificationFails(t *testing.T) {
+	r, mock := newRepo(t)
+	expectEventInsert(mock, 1)
+	expectPayment(mock, "pending")
+	mock.ExpectExec("UPDATE payments SET status = 'success'").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec("UPDATE orders SET status = 'paid'").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec("INSERT INTO enrollments").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec("INSERT INTO notifications").WillReturnError(errors.New("down"))
+	mock.ExpectRollback() // the provider retries the webhook; nothing half-applied
+
+	if _, err := r.ApplyEvent(context.Background(), "sandbox", evt("payment.succeeded", 10050), []byte(`{}`)); err == nil {
+		t.Fatal("expected an error")
 	}
 	if err := mock.ExpectationsWereMet(); err != nil {
 		t.Fatal(err)
@@ -128,6 +148,7 @@ func TestApplyEventFailedMarksPaymentAndOrderFailed(t *testing.T) {
 	expectPayment(mock, "pending")
 	mock.ExpectExec("UPDATE payments SET status = 'failed'").WithArgs(int64(3)).WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("UPDATE orders SET status = 'failed'").WithArgs(int64(4)).WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec("INSERT INTO notifications .*ชำระเงินไม่สำเร็จ").WithArgs("order_failed", int64(4)).WillReturnResult(sqlmock.NewResult(1, 1))
 	expectEventDone(mock)
 	out, err := r.ApplyEvent(context.Background(), "sandbox", evt("payment.failed", 0), []byte(`{}`))
 	if err != nil || out != OutcomeProcessed {

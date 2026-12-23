@@ -144,6 +144,19 @@ void main() {
       expect(log, isEmpty);
     });
 
+    test('markAllRead posts read-all', () async {
+      final tokens = FakeTokenStorage()..access = 'tok';
+      final log = <http.Request>[];
+      final repo = RestNotificationRepository(
+          client(tokens, log, (r) async => json({'ok': true})), tokens);
+      addTearDown(repo.dispose);
+
+      await repo.markAllRead();
+
+      expect(log.single.method, 'POST');
+      expect(log.single.url.path, '/api/v1/notifications/read-all');
+    });
+
     test('rejects non-numeric ids', () async {
       final tokens = FakeTokenStorage()..access = 'tok';
       final repo = RestNotificationRepository(

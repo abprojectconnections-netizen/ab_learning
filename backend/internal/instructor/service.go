@@ -217,7 +217,7 @@ func (s *Service) Submit(userID, courseID int64) (Course, error) {
 	if missing > 0 {
 		return Course{}, invalid(fmt.Sprintf("%d video lesson(s) have no uploaded video", missing))
 	}
-	if err := s.repo.SetStatus(courseID, "pending_review"); err != nil {
+	if err := s.repo.SubmitForReview(courseID); err != nil {
 		return Course{}, err
 	}
 	return s.repo.GetCourse(id, courseID)

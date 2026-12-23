@@ -12,7 +12,29 @@ class NotificationScreen extends ConsumerWidget {
     final notifsAsync = ref.watch(notificationProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('การแจ้งเตือน')),
+      appBar: AppBar(
+        title: const Text('การแจ้งเตือน'),
+        actions: [
+          if (notifsAsync.valueOrNull?.any((n) => !n.isRead) ?? false)
+            TextButton.icon(
+              onPressed: () async {
+                try {
+                  await ref.read(notificationRepositoryProvider).markAllRead();
+                } catch (_) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                        content: Text('ทำเครื่องหมายว่าอ่านแล้วไม่สำเร็จ')));
+                  }
+                }
+              },
+              style: TextButton.styleFrom(
+                  foregroundColor:
+                      Theme.of(context).appBarTheme.foregroundColor ?? Colors.white),
+              icon: const Icon(Icons.done_all),
+              label: const Text('อ่านทั้งหมดแล้ว'),
+            ),
+        ],
+      ),
       body: notifsAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, st) => const AppErrorState(message: 'โหลดการแจ้งเตือนไม่สำเร็จ'),

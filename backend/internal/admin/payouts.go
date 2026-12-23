@@ -7,7 +7,9 @@ import (
 	"strings"
 	"time"
 
+	"context"
 	"github.com/ablearning/api/internal/httpx"
+	"github.com/ablearning/api/internal/notification"
 )
 
 // PayoutRow is an instructor payout as the admin console lists it.
@@ -88,6 +90,9 @@ func (r *Repository) MarkPayoutPaid(id, adminID int64, reference string) error {
 	}
 	if err := audit(tx, adminID, "payout.mark_paid", "creator_payout", id,
 		map[string]any{"amount": amount, "reference": reference}); err != nil {
+		return err
+	}
+	if err := notification.PayoutPaid(context.Background(), tx, id); err != nil {
 		return err
 	}
 	return tx.Commit()
