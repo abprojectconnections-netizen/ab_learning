@@ -300,6 +300,11 @@ jobs:
         env:
           E2E_CANVASKIT_DIR: ${{ github.workspace }}/build/e2e-web/canvaskit
         run: node menu.js
+      - name: Course Q&A (learner asks, instructor answers)
+        working-directory: e2e
+        env:
+          E2E_CANVASKIT_DIR: ${{ github.workspace }}/build/e2e-web/canvaskit
+        run: node qa.js
       - name: API log on failure
         if: failure()
         run: tail -n 120 backend/api-e2e.log || true

@@ -20,6 +20,7 @@ import (
 	"github.com/ablearning/api/internal/corporate"
 	"github.com/ablearning/api/internal/courses"
 	"github.com/ablearning/api/internal/database"
+	"github.com/ablearning/api/internal/discussion"
 	"github.com/ablearning/api/internal/employer"
 	"github.com/ablearning/api/internal/firebaseauth"
 	"github.com/ablearning/api/internal/home"
@@ -131,6 +132,7 @@ func main() {
 	auth.Register(mux, guard, authSvc, auth.NewThrottle())
 	notification.Register(mux, guard, notification.NewRepository(db))
 	review.Register(mux, guard, review.NewRepository(db))
+	discussion.Register(mux, guard, discussion.NewRepository(db))
 	order.Register(mux, guard, order.NewRepository(db))
 	var paymentGateway payment.Gateway
 	if cfg.PaymentWebhookSecret == "" {

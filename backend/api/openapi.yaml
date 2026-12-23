@@ -628,6 +628,125 @@ paths:
           description: OK
           content: { application/json: { schema: { type: object } } }
         '404': { $ref: '#/components/responses/E404' }
+  /api/v1/courses/{id}/questions:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      tags: ["Course Q&A"]
+      summary: "A course's questions, newest first (enrolled learners, the course's instructor, admins)"
+      operationId: getCoursesByIdQuestions
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: unanswered, in: query, schema: { type: boolean }, description: "Only questions the instructor has not answered" }
+        - { name: page, in: query, schema: { type: integer } }
+        - { name: limit, in: query, schema: { type: integer } }
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { $ref: '#/components/schemas/QuestionPage' } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+    post:
+      tags: ["Course Q&A"]
+      summary: "Ask a question in a course; notifies the instructor"
+      operationId: postCoursesByIdQuestions
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type": "object", "properties": {"title": {"type": "string", "maxLength": 200}, "content": {"type": "string", "maxLength": 5000}}, "required": ["title", "content"]}
+      responses:
+        '201':
+          description: Created
+          content: { application/json: { schema: { $ref: '#/components/schemas/Question' } } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '422': { $ref: '#/components/responses/E422' }
+  /api/v1/questions/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      tags: ["Course Q&A"]
+      summary: "A question with its answers, oldest first"
+      operationId: getQuestionsById
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"question": {"$ref": "#/components/schemas/Question"}, "answers": {"type": "array", "items": {"$ref": "#/components/schemas/Answer"}}}}
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+    delete:
+      tags: ["Course Q&A"]
+      summary: "Delete a question and its answers (author, the course's instructor, or an admin with discussion.moderate; moderation is audit-logged)"
+      operationId: deleteQuestionsById
+      security: [{ bearerAuth: [] }]
+      responses:
+        '204':
+          description: No content
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+  /api/v1/questions/{id}/answers:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    post:
+      tags: ["Course Q&A"]
+      summary: "Answer a question; notifies the person who asked"
+      operationId: postQuestionsByIdAnswers
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type": "object", "properties": {"content": {"type": "string", "maxLength": 5000}}, "required": ["content"]}
+      responses:
+        '201':
+          description: Created
+          content: { application/json: { schema: { $ref: '#/components/schemas/Answer' } } }
+        '400': { $ref: '#/components/responses/E400' }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+        '422': { $ref: '#/components/responses/E422' }
+  /api/v1/answers/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    delete:
+      tags: ["Course Q&A"]
+      summary: "Delete an answer (author, the course's instructor, or an admin with discussion.moderate; moderation is audit-logged)"
+      operationId: deleteAnswersById
+      security: [{ bearerAuth: [] }]
+      responses:
+        '204':
+          description: No content
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+        '404': { $ref: '#/components/responses/E404' }
+  /api/v1/instructor/questions:
+    get:
+      tags: ["Course Q&A"]
+      summary: "Learners' questions across the instructor's courses"
+      operationId: getInstructorQuestions
+      security: [{ bearerAuth: [] }]
+      x-roles: [INSTRUCTOR]
+      parameters:
+        - { name: unanswered, in: query, schema: { type: boolean } }
+        - { name: page, in: query, schema: { type: integer } }
+        - { name: limit, in: query, schema: { type: integer } }
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { $ref: '#/components/schemas/QuestionPage' } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
   /api/v1/notifications:
     get:
       tags: ["Notifications"]
@@ -1973,6 +2092,33 @@ components:
     E502: { description: "Payment provider error", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
     E503: { description: "Unavailable", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   schemas:
+    Question:
+      type: object
+      properties:
+        id: { type: integer }
+        course_id: { type: integer }
+        course_title: { type: string }
+        title: { type: string }
+        content: { type: string }
+        author_name: { type: string }
+        answer_count: { type: integer }
+        answered_by_instructor: { type: boolean }
+        is_mine: { type: boolean }
+        created_at: { type: string, format: date-time }
+    Answer:
+      type: object
+      properties:
+        id: { type: integer }
+        content: { type: string }
+        author_name: { type: string }
+        is_instructor: { type: boolean }
+        is_mine: { type: boolean }
+        created_at: { type: string, format: date-time }
+    QuestionPage:
+      type: object
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Question' } }
+        total: { type: integer }
     Error:
       description: Most packages return {"error":"..."}; home, learning, quiz, certificate and employer return {"code","message"}.
       type: object

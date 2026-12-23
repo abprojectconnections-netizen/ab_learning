@@ -4,7 +4,8 @@
   "description": "Browser E2E for the Flutter web build against the local Go API",
   "scripts": {
     "walk": "node walk.js",
-    "menu": "node menu.js"
+    "menu": "node menu.js",
+    "qa": "node qa.js"
   },
   "devDependencies": {
     "playwright": "1.63.0"

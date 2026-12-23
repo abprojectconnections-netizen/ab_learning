@@ -138,6 +138,14 @@ func SeedAccounts(db *sql.DB, password string) error {
 		exec(`INSERT INTO enrollments (user_id, course_id, progress_pct, status) VALUES (?, ?, 62, 'in_progress'), (?, ?, 20, 'in_progress'), (?, ?, 100, 'completed')`,
 			learner, courseIDs["flutter-for-beginners"], learner, courseIDs["ux-research-fundamentals"], learner2, courseIDs["go-backend-essentials"])
 
+		// --- Course Q&A: one answered and one open question ----------------
+		q1 := exec(`INSERT INTO community_posts (user_id, title, content, course_tag_id, comment_count) VALUES (?, ?, ?, ?, 1)`,
+			learner, "setState กับ Provider ต่างกันอย่างไร", "บทที่ 3 ใช้ setState แต่บทความอื่นแนะนำ Provider ควรเริ่มแบบไหนครับ", courseIDs["flutter-for-beginners"])
+		exec(`INSERT INTO comments (post_id, user_id, content) VALUES (?, ?, ?)`,
+			q1, instrUser, "เริ่มจาก setState ให้เข้าใจก่อนครับ พอหน้าจอเริ่มแชร์ข้อมูลกันค่อยย้ายไป Provider ซึ่งมีในบทที่ 6")
+		exec(`INSERT INTO community_posts (user_id, title, content, course_tag_id) VALUES (?, ?, ?, ?)`,
+			learner, "ทดสอบบน iPhone จริงต้องใช้ Mac ไหม", "ผมใช้ Windows อยู่ จะรันแอปบน iPhone ได้อย่างไรครับ", courseIDs["flutter-for-beginners"])
+
 		order := func(code string, user int64, course string, price float64, orderStatus, method, payStatus string) {
 			oid := exec(`INSERT INTO orders (order_code, user_id, subtotal, discount_total, grand_total, status) VALUES (?, ?, ?, 0, ?, ?)`,
 				code, user, price, price, orderStatus)

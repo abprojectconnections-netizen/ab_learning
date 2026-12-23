@@ -7,6 +7,7 @@ import '../../../core/router/route_paths.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../core/config/api_config.dart';
 import '../../../core/widgets/mock_mode_banner.dart';
 import '../../../features/auth/presentation/providers/auth_providers.dart';
 import '../../../features/notification/presentation/providers/notification_provider.dart';
@@ -26,7 +27,7 @@ class AppShell extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final auth = ref.watch(authStateProvider);
     final role = auth.role;
-    final menu = menuFor(role);
+    final menu = menuFor(role, courseQa: ref.watch(useRestBackendProvider));
     final signedIn = role != UserRole.guest;
     final unread = signedIn
         ? (ref.watch(notificationProvider).valueOrNull ?? const []).where((n) => !n.isRead).length

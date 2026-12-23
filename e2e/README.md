@@ -16,6 +16,7 @@ signed in as each seeded role. It does not touch Firebase or any live service.
    ```sh
    node e2e/walk.js            # or: node e2e/walk.js admin
    node e2e/menu.js            # phone menu sheet, sign-out, shared dialog
+   node e2e/qa.js              # course Q&A: learner asks, instructor answers
    ```
    CI runs both scripts in the `e2e` job on every pull request, against a fresh
    MySQL with the dev seed; screenshots are kept as the `e2e-screenshots` artifact.

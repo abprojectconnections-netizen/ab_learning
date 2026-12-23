@@ -28,6 +28,8 @@ const (
 	TypePayoutPaid         = "payout_paid"
 	TypeApplication        = "application"
 	TypeApplicationStatus  = "application_status"
+	TypeQuestion           = "question"
+	TypeAnswer             = "answer"
 )
 
 func run(ctx context.Context, ex Execer, query string, args ...any) error {
@@ -128,4 +130,25 @@ func ApplicationStatus(ctx context.Context, ex Execer, applicationID int64, stat
 	return run(ctx, ex, `INSERT INTO notifications (user_id, type, title, body)
 		SELECT a.user_id, ?, 'อัปเดตใบสมัครงาน', LEFT(CONCAT(?, ': "', j.title, '"'), 500)
 		FROM job_applications a JOIN jobs j ON j.id = a.job_id WHERE a.id = ?`, TypeApplicationStatus, text, applicationID)
+}
+
+// QuestionAsked tells the course's instructor that a learner asked a question,
+// unless the instructor asked it.
+func QuestionAsked(ctx context.Context, ex Execer, postID int64) error {
+	return run(ctx, ex, `INSERT INTO notifications (user_id, type, title, body)
+		SELECT i.user_id, ?, 'มีคำถามใหม่ในคอร์ส', LEFT(CONCAT(c.title, ': ', COALESCE(NULLIF(cp.title, ''), cp.content)), 500)
+		FROM community_posts cp JOIN courses c ON c.id = cp.course_tag_id JOIN instructors i ON i.id = c.instructor_id
+		WHERE cp.id = ? AND i.user_id <> cp.user_id`, TypeQuestion, postID)
+}
+
+// QuestionAnswered tells whoever asked the question that someone answered,
+// unless they answered it themselves.
+func QuestionAnswered(ctx context.Context, ex Execer, commentID int64) error {
+	return run(ctx, ex, `INSERT INTO notifications (user_id, type, title, body)
+		SELECT cp.user_id, ?,
+		       IF(i.user_id = cm.user_id, 'ผู้สอนตอบคำถามของคุณแล้ว', 'มีคำตอบใหม่ในคำถามของคุณ'),
+		       LEFT(CONCAT(c.title, ': ', COALESCE(NULLIF(cp.title, ''), cp.content)), 500)
+		FROM comments cm JOIN community_posts cp ON cp.id = cm.post_id
+		JOIN courses c ON c.id = cp.course_tag_id JOIN instructors i ON i.id = c.instructor_id
+		WHERE cm.id = ? AND cp.user_id <> cm.user_id`, TypeAnswer, commentID)
 }

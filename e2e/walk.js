@@ -11,7 +11,7 @@ const OUT = path.join(__dirname, 'out');
 const ERR = [/โหลด\S*ไม่สำเร็จ/, /ดำเนินการไม่สำเร็จ/, 'ไม่พบหน้า', 'Exception', 'Error:', 'null', 'NaN', 'Instance of'];
 const roles = {
   learner: { routes: ['/', '/explore', '/search', '/my-learning/courses', '/my-learning/progress', '/my-learning/certificates', '/my-learning/paths', '/profile', '/profile/edit', '/jobs', '/verify'] },
-  instructor: { routes: ['/instructor', '/instructor/courses/new', '/instructor/sales', '/instructor/revenue', '/instructor/revenue/history', '/profile'] },
+  instructor: { routes: ['/instructor', '/instructor/courses/new', '/instructor/sales', '/instructor/revenue', '/instructor/revenue/history', '/instructor/questions', '/profile'] },
   admin: { routes: ['/admin'], tabs: ['บัญชีผู้ใช้', 'ตรวจสอบคอร์ส', 'ธุรกรรม', 'การชำระเงิน', 'รีวิว', 'หมวดหมู่'] },
   superadmin: { routes: ['/super-admin'], tabs: ['บัญชีและบทบาท', 'บันทึกการตรวจสอบ', 'บทบาทและสิทธิ์', 'ตั้งค่าระบบ'] },
   employer: { routes: ['/employer'], tabs: ['ตำแหน่งงาน', 'ผู้สมัคร'] },

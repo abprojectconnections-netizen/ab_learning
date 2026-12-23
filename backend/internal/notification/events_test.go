@@ -66,3 +66,20 @@ func TestOrderPaidStopsOnError(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestQuestionEvents(t *testing.T) {
+	db, mock, _ := sqlmock.New()
+	defer db.Close()
+	ok := sqlmock.NewResult(1, 1)
+	mock.ExpectExec(`INSERT INTO notifications .*'มีคำถามใหม่ในคอร์ส'.*WHERE cp.id = \? AND i.user_id <> cp.user_id`).WithArgs(TypeQuestion, int64(5)).WillReturnResult(ok)
+	mock.ExpectExec(`INSERT INTO notifications .*SELECT cp.user_id.*WHERE cm.id = \? AND cp.user_id <> cm.user_id`).WithArgs(TypeAnswer, int64(11)).WillReturnResult(ok)
+	if err := QuestionAsked(context.Background(), db, 5); err != nil {
+		t.Fatal(err)
+	}
+	if err := QuestionAnswered(context.Background(), db, 11); err != nil {
+		t.Fatal(err)
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}
