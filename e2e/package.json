@@ -1,0 +1,12 @@
+{
+  "name": "ab-learning-e2e",
+  "private": true,
+  "description": "Browser E2E for the Flutter web build against the local Go API",
+  "scripts": {
+    "walk": "node walk.js",
+    "menu": "node menu.js"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}

@@ -6,7 +6,9 @@ const path = require('path');
 const L = require('./lib');
 
 const OUT = path.join(__dirname, 'out');
-const ERR = ['โหลดข้อมูลไม่สำเร็จ', 'ไม่สำเร็จ', 'ไม่พบหน้า', 'Exception', 'Error:', 'null', 'NaN', 'Instance of'];
+// Error states and leaked values. A bare "ไม่สำเร็จ" is also a payment status
+// label, so only the error-state phrasings count.
+const ERR = [/โหลด\S*ไม่สำเร็จ/, /ดำเนินการไม่สำเร็จ/, 'ไม่พบหน้า', 'Exception', 'Error:', 'null', 'NaN', 'Instance of'];
 const roles = {
   learner: { routes: ['/', '/explore', '/search', '/my-learning/courses', '/my-learning/progress', '/my-learning/certificates', '/my-learning/paths', '/profile', '/profile/edit', '/jobs', '/verify'] },
   instructor: { routes: ['/instructor', '/instructor/courses/new', '/instructor/sales', '/instructor/revenue', '/instructor/revenue/history', '/profile'] },
@@ -37,7 +39,7 @@ const roles = {
         const name = `${role}-${String(++i).padStart(2, '0')}`;
         await p.screenshot({ path: path.join(OUT, `${name}.png`), fullPage: true });
         const txt = await L.text(p);
-        const hits = ERR.filter((e) => txt.includes(e));
+        const hits = ERR.filter((e) => (e instanceof RegExp ? e.test(txt) : txt.includes(e))).map(String);
         const bad = hits.length || p.apiErrors.length;
         if (bad) failures++;
         console.log(`${bad ? 'XX' : 'ok'} ${role} ${route}${tab ? ` [${tab}]` : ''} ${bad ? JSON.stringify({ screen: hits, api: p.apiErrors }) : ''}`);

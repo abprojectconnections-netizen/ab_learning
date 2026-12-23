@@ -223,6 +223,94 @@ jobs:
         if: always()
         run: kill "$(cat api.pid)" 2>/dev/null || true
 
+  # Every role in a real browser: Flutter web release build -> Go API -> MySQL
+  # with the dev seed. Fails on error text on screen, 4xx/5xx API responses,
+  # console errors in the menu checks, or a missing menu/tab.
+  e2e:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+          MYSQL_DATABASE: ab_e2e
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+      - name: Start the API with demo data (sandbox payments only)
+        working-directory: backend
+        env:
+          APP_ENV: dev
+          SEED_DEV: "true"
+          DB_DSN: root:@tcp(127.0.0.1:3306)/ab_e2e?parseTime=true&multiStatements=true&charset=utf8mb4
+          CORS_ALLOW_ORIGIN: http://localhost:5050
+          PAYMENT_MODE: sandbox
+          PAYMENT_PROVIDER: sandbox
+          RATE_LIMIT_REQUESTS: "5000"
+          UPLOAD_DIR: ./uploads-e2e
+          MIGRATIONS_DIR: ./db/migrations
+        run: |
+          export JWT_SECRET="$(openssl rand -hex 32)"
+          export PAYMENT_WEBHOOK_SECRET="$(openssl rand -hex 32)"
+          go build -o bin/api ./cmd/api
+          ./bin/api > api-e2e.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -fsS http://127.0.0.1:8080/api/v1/health >/dev/null 2>&1 && break
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8080/api/v1/health
+      - name: Build and serve the web app
+        run: |
+          flutter pub get
+          flutter build web --release --dart-define=ENV=dev \
+            --dart-define=API_BASE_URL=http://localhost:8080 \
+            --dart-define=E2E_SEMANTICS=true -o build/e2e-web
+          python3 -m http.server 5050 --bind 127.0.0.1 -d build/e2e-web > /dev/null 2>&1 &
+      - name: Install Playwright Chromium
+        working-directory: e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Walk every role
+        working-directory: e2e
+        env:
+          E2E_CANVASKIT_DIR: ${{ github.workspace }}/build/e2e-web/canvaskit
+        run: node walk.js
+      - name: Menu, sign-out and dialog checks
+        working-directory: e2e
+        env:
+          E2E_CANVASKIT_DIR: ${{ github.workspace }}/build/e2e-web/canvaskit
+        run: node menu.js
+      - name: API log on failure
+        if: failure()
+        run: tail -n 120 backend/api-e2e.log || true
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-screenshots
+          path: e2e/out/
+          retention-days: 7
+
   security:
     runs-on: ubuntu-latest
     defaults:
