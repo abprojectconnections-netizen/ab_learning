@@ -46,10 +46,15 @@ exports.page = async (browser, viewport = { width: 1600, height: 1000 }) => {
   return p;
 };
 
-// All semantics labels and text on screen, joined with " | ".
-exports.text = (p) => p.evaluate(() => Array.from(document.querySelectorAll('flt-semantics'))
-  .map((e) => (e.getAttribute('aria-label') || '') + ' ' + Array.from(e.childNodes).filter((n) => n.nodeType === 3).map((n) => n.textContent).join(' '))
-  .join(' | '));
+// All semantics labels and text on screen, joined with " | ". Plain Text
+// widgets are rendered as <span>s inside the semantics nodes, so the host's
+// innerText is included too (aria-labels alone miss error and empty states).
+exports.text = (p) => p.evaluate(() => {
+  const host = document.querySelector('flt-semantics-host');
+  const labels = Array.from(document.querySelectorAll('flt-semantics'))
+    .map((e) => (e.getAttribute('aria-label') || '') + ' ' + Array.from(e.childNodes).filter((n) => n.nodeType === 3).map((n) => n.textContent).join(' '));
+  return labels.concat(host ? host.innerText.split('\n') : []).join(' | ');
+});
 
 exports.settle = (p, ms = 2500) => p.waitForTimeout(ms);
 
