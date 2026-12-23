@@ -1,5 +1,7 @@
 // lib/features/course_detail/presentation/screens/course_detail_screen.dart
 import 'package:flutter/material.dart';
+import '../../../../core/widgets/app_page.dart';
+import '../../../../core/widgets/app_loading.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../marketplace/presentation/providers/course_providers.dart';
@@ -24,7 +26,7 @@ class CourseDetailScreen extends ConsumerWidget {
     return Scaffold(
       backgroundColor: AppColors.gray50,
       body: courseAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const AppLoading(),
         error: (e, st) => AppErrorState(message: 'โหลดข้อมูลคอร์สไม่สำเร็จ', onRetry: () => ref.invalidate(courseByIdProvider(courseId))),
         data: (course) {
           if (course == null) return const AppErrorState(message: 'ไม่พบคอร์สนี้ในระบบ');
@@ -57,21 +59,16 @@ class CourseDetailScreen extends ConsumerWidget {
               // เนื้อหารายละเอียดคอร์ส
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // ฝั่งซ้าย: ข้อมูลหลัก
-                      Expanded(
-                        flex: 2,
-                        child: Column(
+                  padding: AppPage.padding(context),
+                  child: LayoutBuilder(builder: (context, constraints) {
+                    final info = Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                               decoration: BoxDecoration(
                                 color: AppColors.primary.withValues(alpha: 0.1),
-                                borderRadius: BorderRadius.circular(6),
+                                borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
                               ),
                               child: const Text('คอร์สยอดนิยม', style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold, fontSize: 12)),
                             ),
@@ -100,12 +97,10 @@ class CourseDetailScreen extends ConsumerWidget {
                             const SizedBox(height: 12),
                             ...course.sections.map((section) => Card(
                               margin: const EdgeInsets.only(bottom: AppSpacing.sm),
-                              elevation: 0,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                                side: const BorderSide(color: AppColors.gray200),
-                              ),
+                              clipBehavior: Clip.antiAlias,
                               child: ExpansionTile(
+                                shape: const Border(),
+                                collapsedShape: const Border(),
                                 title: Text(section.title, style: const TextStyle(fontWeight: FontWeight.bold)),
                                 children: section.lectures.map((lecture) => ListTile(
                                   dense: true,
@@ -116,26 +111,11 @@ class CourseDetailScreen extends ConsumerWidget {
                               ),
                             )),
                           ],
-                        ),
-                      ),
-                      const SizedBox(width: 32),
-
-                      // ฝั่งขวา: กล่องราคาและปุ่มสั่งซื้อ (Sticky Card ด้านข้าง)
-                      Expanded(
-                        flex: 1,
-                        child: Container(
-                          padding: const EdgeInsets.all(24),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(16),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.06),
-                                blurRadius: 15,
-                                offset: const Offset(0, 5),
-                              ),
-                            ],
-                          ),
+                        );
+                    final priceCard = Card(
+                          margin: EdgeInsets.zero,
+                          child: Padding(
+                          padding: const EdgeInsets.all(AppSpacing.xl),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -162,10 +142,24 @@ class CourseDetailScreen extends ConsumerWidget {
                               ),
                             ],
                           ),
-                        ),
-                      ),
-                    ],
-                  ),
+                        ));
+                    // Phones: price and buy button first, then the course outline.
+                    if (constraints.maxWidth < 760) {
+                      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        priceCard,
+                        const SizedBox(height: AppSpacing.xl),
+                        info,
+                      ]);
+                    }
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(flex: 2, child: info),
+                        const SizedBox(width: 32),
+                        Expanded(flex: 1, child: priceCard),
+                      ],
+                    );
+                  }),
                 ),
               ),
             ],

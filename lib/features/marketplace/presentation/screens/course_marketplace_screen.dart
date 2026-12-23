@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
+import '../../../../core/widgets/app_hero_banner.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
-import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/widgets/course_card.dart';
 import '../../../../core/widgets/course_grid.dart';
 import '../../../../core/widgets/empty_state.dart';
@@ -36,47 +36,18 @@ class _CourseMarketplaceScreenState
       backgroundColor: AppColors.gray50,
       body: CustomScrollView(
         slivers: [
-          SliverToBoxAdapter(
-            child: Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(
-                horizontal: 32,
-                vertical: 48,
-              ),
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    Color(0xFF642E5A),
-                    Color(0xFFB450FF),
-                  ],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'พัฒนาทักษะสู่อนาคตที่ดีกว่า',
-                    style: AppTextStyles.h1.copyWith(
-                      color: Colors.white,
-                      fontSize: 28,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'เรียนรู้จากผู้เชี่ยวชาญ คอร์สคุณภาพเพื่อการเติบโตในสายอาชีพ',
-                    style: AppTextStyles.bodyMedium.copyWith(
-                      color: Colors.white70,
-                    ),
-                  ),
-                ],
+          const SliverPadding(
+            padding: EdgeInsets.fromLTRB(24, 24, 24, 0),
+            sliver: SliverToBoxAdapter(
+              child: AppHeroBanner(
+                heading: 'พัฒนาทักษะสู่อนาคตที่ดีกว่า',
+                description: 'เรียนรู้จากผู้เชี่ยวชาญ คอร์สคุณภาพเพื่อการเติบโตในสายอาชีพ',
               ),
             ),
           ),
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(24, 24, 24, 8),
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
               child: SizedBox(
                 height: 40,
                 child: ListView.separated(
@@ -97,12 +68,6 @@ class _CourseMarketplaceScreenState
                         isAll ? 'ทั้งหมด' : category!.name,
                       ),
                       selected: isSelected,
-                      selectedColor: AppColors.primary,
-                      backgroundColor: Colors.white,
-                      labelStyle: TextStyle(
-                        color: isSelected ? Colors.white : AppColors.gray700,
-                        fontWeight: FontWeight.w600,
-                      ),
                       onSelected: (_) {
                         setState(() {
                           _selectedCategoryId = category?.id;

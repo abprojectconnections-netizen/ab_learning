@@ -1,6 +1,11 @@
 // lib/features/payment/presentation/screens/order_status_screen.dart
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/app_button.dart';
+import '../../../../core/widgets/app_loading.dart';
+import '../../../../core/widgets/app_page.dart';
+import '../../../../core/widgets/app_toast.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/router/route_paths.dart';
@@ -66,17 +71,17 @@ class _OrderStatusScreenState extends ConsumerState<OrderStatusScreen> {
     }
     if (!mounted) return;
     setState(() => _paying = false);
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    AppToast.show(context, message);
   }
 
   @override
   Widget build(BuildContext context) {
     final orderId = widget.orderId;
     final orderAsync = ref.watch(orderByIdProvider(orderId));
-    return Scaffold(
-      appBar: AppBar(title: const Text('สถานะคำสั่งซื้อ')),
-      body: orderAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+    return AppPage(
+      title: 'สถานะคำสั่งซื้อ',
+      padBody: false,body: orderAsync.when(
+        loading: () => const AppLoading(),
         error: (e, st) => AppErrorState(
             message: 'โหลดสถานะไม่สำเร็จ',
             onRetry: () => ref.invalidate(orderByIdProvider(orderId))),
@@ -94,7 +99,12 @@ class _OrderStatusScreenState extends ConsumerState<OrderStatusScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(icon, size: 64, color: Colors.blueAccent),
+                  Icon(icon, size: 64, color: switch (statusKind) {
+                    StatusKind.paid => AppColors.success,
+                    StatusKind.failed => AppColors.danger,
+                    StatusKind.pending => AppColors.warning,
+                    _ => AppColors.gray500,
+                  }),
                   const SizedBox(height: AppSpacing.md),
                   Text('คำสั่งซื้อ #${order.id}', style: AppTextStyles.h3),
                   const SizedBox(height: AppSpacing.sm),
@@ -104,26 +114,29 @@ class _OrderStatusScreenState extends ConsumerState<OrderStatusScreen> {
                     const Text('Sandbox: เลือกผลการชำระเงิน (ไม่มีเงินจริง)'),
                     const SizedBox(height: AppSpacing.sm),
                     Wrap(spacing: AppSpacing.sm, children: [
-                      FilledButton.icon(
-                          onPressed: _paying ? null : () => _simulate(true),
-                          icon: const Icon(Icons.check),
-                          label: const Text('ชำระเงินสำเร็จ (Sandbox)')),
-                      OutlinedButton(
-                          onPressed: _paying ? null : () => _simulate(false),
-                          child: const Text('ชำระเงินไม่สำเร็จ')),
+                      AppButton(
+                          label: 'ชำระเงินสำเร็จ (Sandbox)',
+                          icon: Icons.check,
+                          isLoading: _paying,
+                          onPressed: () => _simulate(true)),
+                      AppButton(
+                          label: 'ชำระเงินไม่สำเร็จ',
+                          variant: AppButtonVariant.secondary,
+                          onPressed: _paying ? null : () => _simulate(false)),
                     ]),
                   ],
                   if (order.status == OrderStatus.paid) ...[
                     const SizedBox(height: AppSpacing.lg),
-                    FilledButton.icon(
-                        onPressed: () => context.go(RoutePaths.myCourses),
-                        icon: const Icon(Icons.play_circle_outline),
-                        label: const Text('ไปที่การเรียนของฉัน')),
+                    AppButton(
+                        label: 'ไปที่การเรียนของฉัน',
+                        icon: Icons.play_circle_outline,
+                        onPressed: () => context.go(RoutePaths.myCourses)),
                   ] else if (order.status != OrderStatus.pending) ...[
                     const SizedBox(height: AppSpacing.lg),
-                    OutlinedButton(
-                        onPressed: () => context.go(RoutePaths.home),
-                        child: const Text('กลับไปเลือกคอร์ส')),
+                    AppButton(
+                        label: 'กลับไปเลือกคอร์ส',
+                        variant: AppButtonVariant.secondary,
+                        onPressed: () => context.go(RoutePaths.home)),
                   ],
                 ],
               ),

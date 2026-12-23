@@ -7,6 +7,8 @@ import '../../../../core/widgets/error_state.dart';
 import '../../../../core/widgets/app_data_table.dart';
 import '../../../../core/widgets/status_badge.dart';
 import '../../../../core/theme/app_spacing.dart';
+import '../../../../core/widgets/app_loading.dart';
+import '../../../../core/widgets/app_page.dart';
 
 class SalesDashboardScreen extends ConsumerWidget {
   const SalesDashboardScreen({super.key});
@@ -14,12 +16,12 @@ class SalesDashboardScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final salesAsync = ref.watch(salesRecordsProvider);
-    return Scaffold(
-      appBar: AppBar(title: const Text('ยอดขาย')),
+    return AppPage(
+      title: 'ยอดขาย',
       body: Padding(
-        padding: const EdgeInsets.all(AppSpacing.lg),
+        padding: const EdgeInsets.only(bottom: AppSpacing.lg),
         child: salesAsync.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
+          loading: () => const AppLoading(),
           error: (e, st) => AppErrorState(message: 'โหลดยอดขายไม่สำเร็จ', onRetry: () => ref.invalidate(salesRecordsProvider)),
           data: (records) {
             return AppDataTable(

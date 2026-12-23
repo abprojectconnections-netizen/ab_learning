@@ -1,5 +1,6 @@
 // lib/features/auth/presentation/screens/forgot_password_screen.dart
 import 'package:flutter/material.dart';
+import '../../../../core/widgets/app_auth_layout.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/auth_providers.dart';
 import '../../../../core/widgets/app_button.dart';
@@ -39,14 +40,10 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('ลืมรหัสผ่าน')),
-      body: Center(
-        child: SizedBox(
-          width: 400,
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.xl),
-            child: _sent
+    return AppAuthLayout(
+      title: 'ลืมรหัสผ่าน',
+      subtitle: 'กรอกอีเมลที่ใช้สมัคร เราจะส่งลิงก์ตั้งรหัสผ่านใหม่ให้',
+      child: _sent
                 ? Text('ถ้ามีบัญชีที่ใช้อีเมล ${_emailCtrl.text.trim()} เราได้ส่งลิงก์ตั้งรหัสผ่านใหม่ไปแล้ว ลิงก์ใช้ได้ 1 ชั่วโมง กรุณาตรวจสอบกล่องจดหมาย (รวมถึงโฟลเดอร์สแปม)', style: AppTextStyles.bodyMedium)
                 : Column(
                     mainAxisSize: MainAxisSize.min,
@@ -61,9 +58,6 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                       ),
                     ],
                   ),
-          ),
-        ),
-      ),
     );
   }
 }

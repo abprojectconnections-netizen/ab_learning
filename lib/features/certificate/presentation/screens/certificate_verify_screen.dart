@@ -1,5 +1,8 @@
 // lib/features/certificate/presentation/screens/certificate_verify_screen.dart
 import 'package:flutter/material.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/app_auth_layout.dart';
+import '../../../../core/widgets/app_page.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/certificate_providers.dart';
 import '../../domain/certificate_model.dart';
@@ -28,9 +31,9 @@ class _CertificateVerifyScreenState extends ConsumerState<CertificateVerifyScree
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('ตรวจสอบใบประกาศนียบัตร')),
-      body: Center(
+    return AppPage(
+      title: 'ตรวจสอบใบประกาศนียบัตร',
+      padBody: false,body: Center(
         child: SizedBox(
           width: 400,
           child: Padding(
@@ -49,14 +52,14 @@ class _CertificateVerifyScreenState extends ConsumerState<CertificateVerifyScree
                 if (_notFound)
                   const Padding(
                     padding: EdgeInsets.only(top: AppSpacing.md),
-                    child: Text('ไม่พบใบประกาศนียบัตรนี้ในระบบ', style: TextStyle(color: Colors.red)),
+                    child: AppInlineError('ไม่พบใบประกาศนียบัตรนี้ในระบบ'),
                   ),
                 if (_result != null)
                   Padding(
                     padding: const EdgeInsets.only(top: AppSpacing.lg),
                     child: Column(
                       children: [
-                        const Icon(Icons.verified, color: Colors.green, size: 48),
+                        const Icon(Icons.verified, color: AppColors.success, size: 48),
                         const SizedBox(height: AppSpacing.sm),
                         Text('ใบนี้ถูกต้อง', style: AppTextStyles.h3),
                         Text('ออกให้: ${_result!.learnerName}', style: AppTextStyles.bodyMedium),

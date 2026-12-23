@@ -1,5 +1,7 @@
 // lib/features/progress/presentation/screens/progress_dashboard_screen.dart
 import 'package:flutter/material.dart';
+import '../../../../core/widgets/app_loading.dart';
+import '../../../../core/widgets/app_page.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../learning/presentation/providers/progress_providers.dart';
@@ -17,10 +19,10 @@ class ProgressDashboardScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final coursesAsync = ref.watch(myEnrolledCoursesProvider);
-    return Scaffold(
-      appBar: AppBar(title: const Text('การเรียนของฉัน')),
-      body: coursesAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+    return AppPage(
+      title: 'การเรียนของฉัน',
+      padBody: false,body: coursesAsync.when(
+        loading: () => const AppLoading(),
         error: (e, st) => AppErrorState(message: 'โหลดข้อมูลไม่สำเร็จ', onRetry: () => ref.invalidate(myEnrolledCoursesProvider)),
         data: (courses) {
           if (courses.isEmpty) {
@@ -31,7 +33,7 @@ class ProgressDashboardScreen extends ConsumerWidget {
             );
           }
           return ListView.builder(
-            padding: const EdgeInsets.all(AppSpacing.lg),
+            padding: AppPage.padding(context),
             itemCount: courses.length,
             itemBuilder: (c, i) {
               final item = courses[i];

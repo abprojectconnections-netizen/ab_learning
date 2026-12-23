@@ -1,5 +1,10 @@
 // lib/features/course_builder/presentation/screens/curriculum_builder_screen.dart
 import 'package:flutter/material.dart';
+import '../../../../core/widgets/app_page.dart';
+import '../../../../core/widgets/empty_state.dart';
+import '../../../../core/widgets/app_modal.dart';
+import '../../../../core/widgets/app_auth_layout.dart';
+import '../../../../core/widgets/app_loading.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -75,30 +80,18 @@ class _CurriculumBuilderScreenState extends ConsumerState<CurriculumBuilderScree
           decoration: const InputDecoration(labelText: 'ชื่อ'),
           onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('ยกเลิก')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, ctrl.text.trim()), child: const Text('บันทึก')),
-        ],
+        actions: AppModal.actions(
+          onCancel: () => Navigator.pop(ctx),
+          confirmLabel: 'บันทึก',
+          onConfirm: () => Navigator.pop(ctx, ctrl.text.trim()),
+        ),
       ),
     ).then((v) => (v == null || v.isEmpty) ? null : v);
   }
 
   Future<bool> _confirm(String message) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('ยืนยันการลบ'),
-        content: Text('$message\nการลบนี้ย้อนกลับไม่ได้'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('ยกเลิก')),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.error),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('ลบ'),
-          ),
-        ],
-      ),
-    );
+    final ok = await AppModal.confirm(context,
+        title: 'ยืนยันการลบ', message: '$message\nการลบนี้ย้อนกลับไม่ได้', confirmLabel: 'ลบ', isDanger: true);
     return ok == true;
   }
 
@@ -129,10 +122,10 @@ class _CurriculumBuilderScreenState extends ConsumerState<CurriculumBuilderScree
     final editable = course != null && (course.status == CourseStatus.draft || course.status == CourseStatus.rejected);
     final canDelete = repo.supportsDelete;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(course?.title ?? 'จัดหลักสูตร'),
-        actions: [
+    return AppPage(
+      title: course?.title ?? 'จัดหลักสูตร',
+      padBody: false,
+      actions: [
           if (editable)
             IconButton(
               tooltip: 'แก้ไขข้อมูลคอร์ส',
@@ -145,10 +138,9 @@ class _CurriculumBuilderScreenState extends ConsumerState<CurriculumBuilderScree
               icon: const Icon(Icons.delete_outline),
               onPressed: _busy ? null : () => _deleteCourse(course!),
             ),
-        ],
-      ),
+      ],
       body: courseAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const AppLoading(),
         error: (e, st) => AppErrorState(
           message: 'โหลดข้อมูลไม่สำเร็จ',
           onRetry: () => ref.invalidate(editableCourseProvider(_courseId)),
@@ -164,7 +156,7 @@ class _CurriculumBuilderScreenState extends ConsumerState<CurriculumBuilderScree
                 child: RefreshIndicator(
                   onRefresh: () => ref.refresh(editableCourseProvider(_courseId).future),
                   child: ListView(
-                    padding: const EdgeInsets.all(AppSpacing.lg),
+                    padding: AppPage.padding(context),
                     children: [
                       _StatusBanner(status: course.status),
                       const SizedBox(height: AppSpacing.md),
@@ -191,9 +183,9 @@ class _CurriculumBuilderScreenState extends ConsumerState<CurriculumBuilderScree
                       ),
                       const SizedBox(height: AppSpacing.md),
                       if (sections.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.all(AppSpacing.xl),
-                          child: Text('ยังไม่มี Section — กด "เพิ่ม Section" เพื่อเริ่มสร้างหลักสูตร', textAlign: TextAlign.center),
+                        const AppEmptyState(
+                          message: 'ยังไม่มี Section — กด "เพิ่ม Section" เพื่อเริ่มสร้างหลักสูตร',
+                          icon: Icons.view_list_outlined,
                         ),
                       for (final s in sections) _sectionCard(s, editable, canDelete),
                     ],
@@ -394,15 +386,16 @@ class _CourseInfoDialogState extends ConsumerState<_CourseInfoDialog> {
             if (_error != null)
               Padding(
                 padding: const EdgeInsets.only(top: AppSpacing.sm),
-                child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                child: AppInlineError(_error!),
               ),
           ],
         ),
       ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('ยกเลิก')),
-        FilledButton(onPressed: _save, child: const Text('บันทึก')),
-      ],
+      actions: AppModal.actions(
+        onCancel: () => Navigator.pop(context),
+        confirmLabel: 'บันทึก',
+        onConfirm: _save,
+      ),
     );
   }
 }

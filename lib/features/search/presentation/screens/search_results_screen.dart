@@ -1,5 +1,6 @@
 // lib/features/search/presentation/screens/search_results_screen.dart
 import 'package:flutter/material.dart';
+import '../../../../core/widgets/app_loading.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../marketplace/presentation/providers/course_providers.dart';
 import '../../../../core/widgets/course_card.dart';
@@ -30,9 +31,9 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
         ),
       ),
       body: _query.isEmpty
-          ? const Center(child: Text('พิมพ์คำค้นหาเพื่อเริ่มค้นหา'))
+          ? const AppEmptyState(message: 'พิมพ์คำค้นหาเพื่อเริ่มค้นหา', icon: Icons.search)
           : resultsAsync.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
+              loading: () => const AppLoading(),
               error: (e, st) => AppErrorState(message: 'ค้นหาไม่สำเร็จ', onRetry: () => ref.invalidate(searchResultsProvider(_query))),
               data: (results) {
                 if (results.isEmpty) return AppEmptyState(message: "ไม่พบผลลัพธ์สำหรับ '$_query'");

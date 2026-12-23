@@ -7,6 +7,11 @@ class AppColors {
 
   // Brand
   static const Color primary = Color(0xFF2E5AFF);
+  static const Color primaryDark = Color(0xFF2649D8);
+  static const Color primaryLight = Color(0xFF5478FF);
+
+  /// Tinted surface behind primary icons (stat cards, list leading icons).
+  static const Color primarySoft = Color(0xFFEAEFFF);
   static const Color secondary = Color(0xFF00C48C);
 
   // Semantic
@@ -38,4 +43,12 @@ class AppColors {
   static const Color statusPaid = success;
   static const Color statusFailed = danger;
   static const Color statusRefunded = gray500;
+
+  /// The one banner gradient used by every role's home (dashboards and the
+  /// course marketplace), so each role's landing page looks the same.
+  static const LinearGradient heroGradient = LinearGradient(
+    colors: [primaryDark, primaryLight],
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+  );
 }

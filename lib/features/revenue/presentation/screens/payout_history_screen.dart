@@ -6,7 +6,9 @@ import '../../domain/payout_model.dart';
 import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/error_state.dart';
 import '../../../../core/widgets/status_badge.dart';
-import '../../../../core/theme/app_spacing.dart';
+import '../../../../core/widgets/app_loading.dart';
+import '../../../../core/widgets/app_page.dart';
+import '../../../../core/widgets/app_section.dart';
 
 class PayoutHistoryScreen extends ConsumerWidget {
   const PayoutHistoryScreen({super.key});
@@ -14,15 +16,18 @@ class PayoutHistoryScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final historyAsync = ref.watch(payoutHistoryProvider);
-    return Scaffold(
-      appBar: AppBar(title: const Text('ประวัติการถอนเงิน')),
+    return AppPage(
+      title: 'ประวัติการถอนเงิน',
+      padBody: false,
       body: historyAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const AppLoading(),
         error: (e, st) => AppErrorState(message: 'โหลดประวัติไม่สำเร็จ', onRetry: () => ref.invalidate(payoutHistoryProvider)),
         data: (history) {
-          if (history.isEmpty) return const AppEmptyState(message: 'ยังไม่มีประวัติการถอนเงิน');
+          if (history.isEmpty) {
+            return const AppEmptyState(message: 'ยังไม่มีประวัติการถอนเงิน', icon: Icons.history_outlined);
+          }
           return ListView.builder(
-            padding: const EdgeInsets.all(AppSpacing.lg),
+            padding: AppPage.padding(context),
             itemCount: history.length,
             itemBuilder: (c, i) {
               final p = history[i];
@@ -32,12 +37,11 @@ class PayoutHistoryScreen extends ConsumerWidget {
                 PayoutStatus.paid => StatusKind.paid,
                 PayoutStatus.rejected => StatusKind.failed,
               };
-              return Card(
-                child: ListTile(
-                  title: Text('฿${p.amount.toStringAsFixed(0)}'),
-                  subtitle: Text('วันที่ขอ: ${p.requestedAt.day}/${p.requestedAt.month}/${p.requestedAt.year}'),
-                  trailing: StatusBadge(kind: statusKind),
-                ),
+              return AppListItem(
+                icon: Icons.account_balance_wallet_outlined,
+                title: '฿${p.amount.toStringAsFixed(0)}',
+                subtitle: 'วันที่ขอ: ${p.requestedAt.day}/${p.requestedAt.month}/${p.requestedAt.year}',
+                trailing: StatusBadge(kind: statusKind),
               );
             },
           );

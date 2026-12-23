@@ -8,7 +8,11 @@ import '../../../../core/widgets/error_state.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/router/route_paths.dart';
 import '../../../../core/theme/app_spacing.dart';
-import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/widgets/app_loading.dart';
+import '../../../../core/widgets/app_page.dart';
+import '../../../../core/widgets/app_section.dart';
+import '../../../../core/widgets/app_stat_card.dart';
+import '../../../../core/widgets/app_toast.dart';
 
 class RevenueBalanceScreen extends ConsumerStatefulWidget {
   const RevenueBalanceScreen({super.key});
@@ -26,13 +30,13 @@ class _RevenueBalanceScreenState extends ConsumerState<RevenueBalanceScreen> {
       ref.invalidate(revenueSummaryProvider);
       ref.invalidate(payoutHistoryProvider);
       if (mounted && kMockCloudFunctions) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text('จำลองคำขอถอนเงินแล้ว (ยังไม่ได้บันทึกจริง)')));
+        AppToast.show(context, 'จำลองคำขอถอนเงินแล้ว (ยังไม่ได้บันทึกจริง)');
+      } else if (mounted) {
+        AppToast.show(context, 'ส่งคำขอถอนเงินแล้ว', type: AppToastType.success);
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('ขอถอนเงินไม่สำเร็จ กรุณาลองใหม่')));
+        AppToast.show(context, 'ขอถอนเงินไม่สำเร็จ กรุณาลองใหม่', type: AppToastType.error);
       }
     } finally {
       if (mounted) setState(() => _requesting = false);
@@ -42,41 +46,51 @@ class _RevenueBalanceScreenState extends ConsumerState<RevenueBalanceScreen> {
   @override
   Widget build(BuildContext context) {
     final balanceAsync = ref.watch(revenueSummaryProvider);
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('รายได้'),
-        actions: [IconButton(icon: const Icon(Icons.history), onPressed: () => context.push(RoutePaths.payoutHistory))],
-      ),
+    return AppPage(
+      title: 'รายได้',
+      actions: [
+        IconButton(
+            tooltip: 'ประวัติการถอนเงิน',
+            icon: const Icon(Icons.history),
+            onPressed: () => context.push(RoutePaths.payoutHistory)),
+      ],
       body: balanceAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const AppLoading(),
         error: (e, st) => AppErrorState(message: 'โหลดยอดเงินไม่สำเร็จ', onRetry: () => ref.invalidate(revenueSummaryProvider)),
         data: (summary) {
           final balance = summary.balance;
           final minPayout = summary.minPayout;
           final canWithdraw = balance >= minPayout;
-          return Center(
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.xl),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text('ยอดคงเหลือ', style: AppTextStyles.bodyMedium),
-                  const SizedBox(height: AppSpacing.sm),
-                  Text('฿${balance.toStringAsFixed(0)}', style: AppTextStyles.h1),
-                  const SizedBox(height: AppSpacing.xl),
-                  Tooltip(
-                    message: canWithdraw ? '' : 'ยอดขั้นต่ำในการถอน ฿${minPayout.toStringAsFixed(0)}',
-                    child: AppButton(
-                      label: 'ขอถอนเงิน',
-                      isLoading: _requesting,
-                      onPressed: (!canWithdraw || _requesting) ? null : () => _requestPayout(balance),
-                    ),
+          return ListView(
+            padding: const EdgeInsets.only(bottom: AppSpacing.xxxl),
+            children: [
+              AppStatGrid(cards: [
+                AppStatCard(
+                    label: 'ยอดคงเหลือที่ถอนได้', value: '฿${balance.toStringAsFixed(0)}', icon: Icons.account_balance_wallet_outlined),
+                AppStatCard(
+                    label: 'ยอดถอนขั้นต่ำ', value: '฿${minPayout.toStringAsFixed(0)}', icon: Icons.price_check_outlined),
+              ]),
+              AppSectionCard(
+                title: 'ขอถอนเงิน',
+                subtitle: canWithdraw
+                    ? 'ระบบจะโอนยอดคงเหลือทั้งหมดเข้าบัญชีของคุณหลังผู้ดูแลระบบอนุมัติ'
+                    : 'ยอดคงเหลือยังไม่ถึงขั้นต่ำ ฿${minPayout.toStringAsFixed(0)}',
+                child: Wrap(spacing: AppSpacing.md, runSpacing: AppSpacing.sm, children: [
+                  AppButton(
+                    label: 'ขอถอนเงิน',
+                    icon: Icons.payments_outlined,
+                    isLoading: _requesting,
+                    onPressed: (!canWithdraw || _requesting) ? null : () => _requestPayout(balance),
                   ),
-                  const SizedBox(height: AppSpacing.sm),
-                  Text('ขั้นต่ำ ฿${minPayout.toStringAsFixed(0)}', style: AppTextStyles.caption),
-                ],
+                  AppButton(
+                    label: 'ดูประวัติการถอนเงิน',
+                    icon: Icons.history,
+                    variant: AppButtonVariant.secondary,
+                    onPressed: () => context.push(RoutePaths.payoutHistory),
+                  ),
+                ]),
               ),
-            ),
+            ],
           );
         },
       ),

@@ -8,8 +8,12 @@ import '../../../revenue/presentation/providers/payout_providers.dart';
 import '../../../../core/widgets/error_state.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/router/route_paths.dart';
-import '../../../../core/theme/app_spacing.dart';
-import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/widgets/app_hero_banner.dart';
+import '../../../../core/widgets/app_loading.dart';
+import '../../../../core/widgets/app_page.dart';
+import '../../../../core/widgets/app_section.dart';
+import '../../../../core/widgets/app_stat_card.dart';
+import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/course_thumbnail.dart';
 
 class InstructorDashboardScreen extends ConsumerWidget {
@@ -24,15 +28,15 @@ class InstructorDashboardScreen extends ConsumerWidget {
           loading: () => '…',
           error: (_, __) => '–',
         );
-    return Scaffold(
-      appBar: AppBar(title: const Text('แดชบอร์ดผู้สอน')),
+    return AppPage(
+      title: 'แดชบอร์ดผู้สอน',
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => context.push(RoutePaths.courseCreate),
         icon: const Icon(Icons.add),
         label: const Text('สร้างคอร์สใหม่'),
       ),
       body: coursesAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const AppLoading(),
         error: (e, st) => AppErrorState(
             message: 'โหลดข้อมูลไม่สำเร็จ',
             onRetry: () =>
@@ -41,63 +45,47 @@ class InstructorDashboardScreen extends ConsumerWidget {
           final totalStudents =
               courses.fold<int>(0, (sum, c) => sum + c.totalStudents);
           return ListView(
-            padding: const EdgeInsets.all(AppSpacing.lg),
+            padding: AppPage.padding(context),
             children: [
-              Row(
-                children: [
-                  _StatCard(label: 'คอร์สทั้งหมด', value: '${courses.length}'),
-                  const SizedBox(width: AppSpacing.sm),
-                  _StatCard(label: 'นักเรียนรวม', value: '$totalStudents'),
-                  const SizedBox(width: AppSpacing.sm),
-                  _StatCard(label: 'ยอดขายเดือนนี้', value: monthSales),
-                ],
+              const AppHeroBanner(
+                heading: 'สร้างและดูแลคอร์สของคุณ',
+                description: 'ติดตามผู้เรียน ยอดขาย และจัดการเนื้อหาคอร์สได้ในที่เดียว',
               ),
-              const SizedBox(height: AppSpacing.xl),
-              Text('คอร์สของฉัน', style: AppTextStyles.h3),
-              const SizedBox(height: AppSpacing.md),
-              ...courses.map((c) => Card(
-                    margin: const EdgeInsets.only(bottom: AppSpacing.sm),
-                    child: ListTile(
-                      leading: CourseThumbnail(url: c.thumbnailUrl, seed: c.title, width: 60, height: 60, iconSize: 24),
-                      title: Text(c.title, style: AppTextStyles.bodyLarge),
-                      subtitle: Text(
-                          '${c.totalStudents} นักเรียน • ⭐ ${c.avgRating.toStringAsFixed(1)}',
-                          style: AppTextStyles.caption),
-                      trailing: AppButton(
-                        label: 'จัดการ',
-                        variant: AppButtonVariant.ghost,
-                        onPressed: () => context.push(RoutePaths
-                            .curriculumBuilder
-                            .replaceFirst(':courseId', c.id)),
-                      ),
-                    ),
-                  )),
+              AppStatGrid(cards: [
+                AppStatCard(label: 'คอร์สทั้งหมด', value: '${courses.length}', icon: Icons.menu_book_outlined),
+                AppStatCard(label: 'นักเรียนรวม', value: '$totalStudents', icon: Icons.groups_outlined),
+                AppStatCard(label: 'ยอดขายเดือนนี้', value: monthSales, icon: Icons.payments_outlined),
+              ]),
+              AppSectionCard(
+                title: 'คอร์สของฉัน',
+                subtitle: 'แก้ไขหลักสูตร วิดีโอ และแบบทดสอบของแต่ละคอร์ส',
+                child: courses.isEmpty
+                    ? AppEmptyState(
+                        message: 'ยังไม่มีคอร์ส เริ่มสร้างคอร์สแรกของคุณ',
+                        ctaLabel: 'สร้างคอร์สใหม่',
+                        onCta: () => context.push(RoutePaths.courseCreate))
+                    : Column(children: [
+                        for (final c in courses)
+                          AppListItem(
+                            leading: CourseThumbnail(url: c.thumbnailUrl, seed: c.title, width: 56, height: 56, iconSize: 22),
+                            title: c.title,
+                            subtitle: '${c.totalStudents} นักเรียน • ⭐ ${c.avgRating.toStringAsFixed(1)}',
+                            onTap: () => context.push(RoutePaths.curriculumBuilder.replaceFirst(':courseId', c.id)),
+                            // Phones keep the row for the title; the whole row opens the course.
+                            trailing: MediaQuery.sizeOf(context).width < 600
+                                ? const Icon(Icons.chevron_right)
+                                : AppButton(
+                                    label: 'จัดการ',
+                                    variant: AppButtonVariant.secondary,
+                                    onPressed: () =>
+                                        context.push(RoutePaths.curriculumBuilder.replaceFirst(':courseId', c.id)),
+                                  ),
+                          ),
+                      ]),
+              ),
             ],
           );
         },
-      ),
-    );
-  }
-}
-
-class _StatCard extends StatelessWidget {
-  final String label;
-  final String value;
-  const _StatCard({required this.label, required this.value});
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.md),
-          child: Column(
-            children: [
-              Text(value, style: AppTextStyles.h2),
-              const SizedBox(height: AppSpacing.xs),
-              Text(label, style: AppTextStyles.caption),
-            ],
-          ),
-        ),
       ),
     );
   }

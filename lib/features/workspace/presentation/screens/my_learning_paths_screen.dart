@@ -1,4 +1,9 @@
 import 'package:flutter/material.dart';
+import '../../../../core/widgets/app_section.dart';
+import '../../../../core/widgets/empty_state.dart';
+import '../../../../core/widgets/error_state.dart';
+import '../../../../core/widgets/app_loading.dart';
+import '../../../../core/widgets/app_page.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../marketplace/presentation/providers/course_providers.dart';
@@ -11,32 +16,25 @@ class MyLearningPathsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final paths = ref.watch(myLearningPathsProvider);
-    return Scaffold(
-      appBar: AppBar(title: const Text('แผนการเรียนขององค์กร')),
+    return AppPage(
+      title: 'แผนการเรียนขององค์กร',
+      padBody: false,
       body: paths.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (_, __) => Center(
-          child: TextButton(
-            onPressed: () => ref.invalidate(myLearningPathsProvider),
-            child: const Text('โหลดไม่สำเร็จ ลองอีกครั้ง'),
-          ),
-        ),
+        loading: () => const AppLoading(),
+        error: (_, __) => AppErrorState(
+            message: 'โหลดแผนการเรียนไม่สำเร็จ', onRetry: () => ref.invalidate(myLearningPathsProvider)),
         data: (list) => list.isEmpty
-            ? const Center(child: Text('ยังไม่มีแผนการเรียนจากองค์กรของคุณ'))
+            ? const AppEmptyState(message: 'ยังไม่มีแผนการเรียนจากองค์กรของคุณ', icon: Icons.route_outlined)
             : ListView(
-                padding: const EdgeInsets.all(16),
+                padding: AppPage.padding(context),
                 children: [
                   for (final path in list)
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
+                    AppSectionCard(
+                        title: path.title,
+                        subtitle: path.description.isEmpty ? null : path.description,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(path.title,
-                                style: Theme.of(context).textTheme.titleMedium),
-                            if (path.description.isNotEmpty) Text(path.description),
-                            const SizedBox(height: 8),
                             if (path.courseIds.isEmpty)
                               const Text('ยังไม่ได้กำหนดคอร์สในแผนนี้')
                             else
@@ -44,7 +42,6 @@ class MyLearningPathsScreen extends ConsumerWidget {
                                 _CourseTile(courseId: id),
                           ],
                         ),
-                      ),
                     ),
                 ],
               ),
@@ -66,11 +63,10 @@ class _CourseTile extends ConsumerWidget {
       error: (_, __) => const SizedBox.shrink(),
       data: (c) => c == null
           ? const SizedBox.shrink()
-          : ListTile(
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.play_circle_outline),
-              title: Text(c.title),
+          : AppListItem(
+              icon: Icons.play_circle_outline,
+              title: c.title,
+              trailing: const Icon(Icons.chevron_right),
               onTap: () => context.push('/courses/${c.id}'),
             ),
     );

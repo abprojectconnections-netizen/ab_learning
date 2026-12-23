@@ -11,11 +11,11 @@ void main() {
   const accounts = <({String email, String? dashboard})>[
     (email: 'learner@ablearning.com', dashboard: null),
     (email: 'krit@ablearning.com', dashboard: 'instructor'),
-    (email: 'corp@ablearning.com', dashboard: 'Corporate Admin Dashboard'),
-    (email: 'manager@ablearning.com', dashboard: 'Corporate Manager Dashboard'),
-    (email: 'employer@ablearning.com', dashboard: 'Employer Dashboard'),
-    (email: 'admin@ablearning.com', dashboard: 'Administration Dashboard'),
-    (email: 'superadmin@ablearning.com', dashboard: 'Super Admin Dashboard'),
+    (email: 'corp@ablearning.com', dashboard: 'แดชบอร์ดองค์กร'),
+    (email: 'manager@ablearning.com', dashboard: 'แดชบอร์ดทีม'),
+    (email: 'employer@ablearning.com', dashboard: 'แดชบอร์ดนายจ้าง'),
+    (email: 'admin@ablearning.com', dashboard: 'แดชบอร์ดผู้ดูแลระบบ'),
+    (email: 'superadmin@ablearning.com', dashboard: 'แดชบอร์ดผู้ดูแลระบบสูงสุด'),
   ];
 
   for (final account in accounts) {

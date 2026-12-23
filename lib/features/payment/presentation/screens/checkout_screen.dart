@@ -1,6 +1,9 @@
 // lib/features/payment/presentation/screens/checkout_screen.dart
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import '../../../../core/widgets/app_loading.dart';
+import '../../../../core/widgets/app_page.dart';
+import '../../../../core/widgets/app_toast.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -73,13 +76,11 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         final message = e.statusCode == 409
             ? 'คุณลงทะเบียนคอร์สนี้แล้ว'
             : 'ทำรายการไม่สำเร็จ กรุณาลองใหม่';
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(message)));
+        AppToast.show(context, message);
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('ทำรายการไม่สำเร็จ กรุณาลองใหม่')));
+        AppToast.show(context, 'ทำรายการไม่สำเร็จ กรุณาลองใหม่');
       }
     } finally {
       if (mounted) setState(() => _processing = false);
@@ -89,10 +90,10 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   @override
   Widget build(BuildContext context) {
     final courseAsync = ref.watch(courseByIdProvider(widget.courseId));
-    return Scaffold(
-      appBar: AppBar(title: const Text('สรุปคำสั่งซื้อ')),
-      body: courseAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+    return AppPage(
+      title: 'สรุปคำสั่งซื้อ',
+      padBody: false,body: courseAsync.when(
+        loading: () => const AppLoading(),
         error: (e, st) => const AppErrorState(message: 'โหลดข้อมูลไม่สำเร็จ'),
         data: (course) {
           if (course == null) {

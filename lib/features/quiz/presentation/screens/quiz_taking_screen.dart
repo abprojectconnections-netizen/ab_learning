@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../../../core/widgets/app_loading.dart';
+import '../../../../core/widgets/app_page.dart';
+import '../../../../core/widgets/app_toast.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -43,8 +46,7 @@ class _QuizTakingScreenState extends ConsumerState<QuizTakingScreen> {
     } catch (_) {
       if (mounted) {
         setState(() => _submitting = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('ส่งคำตอบไม่สำเร็จ กรุณาลองใหม่')));
+        AppToast.show(context, 'ส่งคำตอบไม่สำเร็จ กรุณาลองใหม่');
       }
     }
   }
@@ -52,10 +54,10 @@ class _QuizTakingScreenState extends ConsumerState<QuizTakingScreen> {
   @override
   Widget build(BuildContext context) {
     final quizAsync = ref.watch(quizByIdProvider(widget.quizId));
-    return Scaffold(
-      appBar: AppBar(title: const Text('แบบทดสอบท้ายบท')),
-      body: quizAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+    return AppPage(
+      title: 'แบบทดสอบท้ายบท',
+      padBody: false,body: quizAsync.when(
+        loading: () => const AppLoading(),
         error: (e, st) => AppErrorState(message: 'โหลดแบบทดสอบไม่สำเร็จ', onRetry: () => ref.invalidate(quizByIdProvider(widget.quizId))),
         data: (quiz) {
           final q = quiz.questions[_currentIndex];
