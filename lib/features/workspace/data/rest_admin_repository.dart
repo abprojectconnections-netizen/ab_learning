@@ -232,6 +232,34 @@ class RestAdminRepository implements AdminRepository {
   }
 
   @override
+  Future<List<AdminContentReport>> contentReports({String status = 'open'}) async {
+    return _list((await _api.get('/api/v1/admin/reports?status=${Uri.encodeQueryComponent(status)}')).body)
+        .map((r) => AdminContentReport(
+              id: '${r['id']}',
+              targetType: '${r['target_type'] ?? ''}',
+              targetId: '${r['target_id'] ?? ''}',
+              targetTitle: '${r['target_title'] ?? ''}',
+              targetExists: r['target_exists'] == true,
+              courseId: '${r['course_id'] ?? 0}',
+              questionId: '${r['question_id'] ?? 0}',
+              reason: '${r['reason'] ?? ''}',
+              reporterName: '${r['reporter_name'] ?? ''}',
+              reporterEmail: '${r['reporter_email'] ?? ''}',
+              status: '${r['status'] ?? ''}',
+              reviewNote: '${r['review_note'] ?? ''}',
+              createdAt: DateTime.tryParse('${r['created_at']}')?.toLocal(),
+            ))
+        .toList();
+  }
+
+  @override
+  Future<int> resolveContentReport(String reportId, {required String action, String note = ''}) async {
+    final res = await _api.post('/api/v1/admin/reports/${_id(reportId)}/resolve', body: {'status': action, 'note': note});
+    final body = jsonDecode(res.body);
+    return body is Map<String, dynamic> ? (body['closed'] as num?)?.toInt() ?? 0 : 0;
+  }
+
+  @override
   Future<List<AdminCategory>> categories() async {
     return _list((await _api.get('/api/v1/admin/categories')).body)
         .map((c) => AdminCategory(

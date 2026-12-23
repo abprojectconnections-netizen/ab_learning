@@ -10,6 +10,10 @@ import '../../../../core/widgets/error_state.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/router/route_paths.dart';
 import '../../../../core/config/api_config.dart';
+import '../../../../core/router/role_guard.dart';
+import '../../../auth/presentation/providers/auth_providers.dart';
+import '../../../report/data/report_repository.dart';
+import '../../../report/presentation/report_dialog.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/theme/app_spacing.dart';
@@ -24,6 +28,7 @@ class CourseDetailScreen extends ConsumerWidget {
     final courseAsync = ref.watch(courseByIdProvider(courseId));
     final isEnrolled = ref.watch(isEnrolledProvider(courseId));
     final hasQa = ref.watch(useRestBackendProvider);
+    final signedIn = ref.watch(authStateProvider).role != UserRole.guest;
 
     return Scaffold(
       backgroundColor: AppColors.gray50,
@@ -39,6 +44,10 @@ class CourseDetailScreen extends ConsumerWidget {
               SliverAppBar(
                 expandedHeight: 280,
                 pinned: true,
+                actions: [
+                  if (hasQa && signedIn)
+                    ReportButton(target: ReportTarget.course, id: course.id, color: Colors.white),
+                ],
                 flexibleSpace: FlexibleSpaceBar(
                   background: Stack(
                     fit: StackFit.expand,

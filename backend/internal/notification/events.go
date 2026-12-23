@@ -30,6 +30,7 @@ const (
 	TypeApplicationStatus  = "application_status"
 	TypeQuestion           = "question"
 	TypeAnswer             = "answer"
+	TypeReportResolved     = "report_resolved"
 )
 
 func run(ctx context.Context, ex Execer, query string, args ...any) error {
@@ -151,4 +152,36 @@ func QuestionAnswered(ctx context.Context, ex Execer, commentID int64) error {
 		FROM comments cm JOIN community_posts cp ON cp.id = cm.post_id
 		JOIN courses c ON c.id = cp.course_tag_id JOIN instructors i ON i.id = c.instructor_id
 		WHERE cm.id = ? AND cp.user_id <> cm.user_id`, TypeAnswer, commentID)
+}
+
+// ReportFiled tells active admins that content was reported.
+func ReportFiled(ctx context.Context, ex Execer, reportID int64) error {
+	return run(ctx, ex, `INSERT INTO notifications (user_id, type, title, body)
+		SELECT u.id, ?, 'มีรายงานเนื้อหาใหม่', LEFT(CONCAT('เหตุผล: ', rp.reason), 500)
+		FROM users u JOIN roles r ON r.id = u.role_id JOIN reports rp ON rp.id = ?
+		WHERE r.code IN ('ADMIN', 'SUPER_ADMIN') AND u.status = 'active' AND u.id <> rp.reporter_id`, TypeCourseSubmitted, reportID)
+}
+
+// ReportsResolved thanks everyone whose open report on a target was just
+// closed. Call it before the reports' status is changed.
+func ReportsResolved(ctx context.Context, ex Execer, reportIDs []int64, removed bool) error {
+	if len(reportIDs) == 0 {
+		return nil
+	}
+	body := "'เราตรวจสอบแล้วและไม่พบสิ่งที่ผิดกฎของแพลตฟอร์ม'"
+	if removed {
+		body = "'เราตรวจสอบแล้วและนำเนื้อหานั้นออกแล้ว'"
+	}
+	args := []any{TypeReportResolved}
+	marks := make([]byte, 0, len(reportIDs)*2)
+	for i, id := range reportIDs {
+		if i > 0 {
+			marks = append(marks, ',')
+		}
+		marks = append(marks, '?')
+		args = append(args, id)
+	}
+	return run(ctx, ex, `INSERT INTO notifications (user_id, type, title, body)
+		SELECT DISTINCT rp.reporter_id, ?, 'ขอบคุณที่ช่วยรายงาน', `+body+`
+		FROM reports rp WHERE rp.id IN (`+string(marks)+`)`, args...)
 }

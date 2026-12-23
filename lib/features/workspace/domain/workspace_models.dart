@@ -283,3 +283,48 @@ class AppSetting {
     this.updatedBy = '',
   });
 }
+
+/// A user's report of a course, a course question or an answer.
+class AdminContentReport {
+  final String id;
+
+  /// 'course', 'post' (a course question) or 'comment' (an answer).
+  final String targetType;
+  final String targetId;
+  final String targetTitle;
+
+  /// False once the reported content was deleted.
+  final bool targetExists;
+  final String courseId;
+  final String questionId;
+  final String reason;
+  final String reporterName;
+  final String reporterEmail;
+
+  /// 'open', 'reviewed' or 'dismissed'.
+  final String status;
+  final String reviewNote;
+  final DateTime? createdAt;
+
+  const AdminContentReport({
+    required this.id,
+    required this.targetType,
+    required this.targetId,
+    required this.targetTitle,
+    required this.targetExists,
+    required this.courseId,
+    required this.questionId,
+    required this.reason,
+    required this.reporterName,
+    required this.reporterEmail,
+    required this.status,
+    this.reviewNote = '',
+    this.createdAt,
+  });
+
+  bool get isOpen => status == 'open';
+
+  /// Questions and answers can be removed from the report queue; courses go
+  /// through course review instead.
+  bool get canRemove => targetExists && (targetType == 'post' || targetType == 'comment');
+}

@@ -404,3 +404,43 @@ func (r *Repository) DeleteAnswer(ctx context.Context, answerID int64, p middlew
 	}
 	return tx.Commit()
 }
+
+// Querier is satisfied by *sql.DB and *sql.Tx.
+type Querier = querier
+
+// CheckAccess returns nil when the caller may use the course's Q&A:
+// ErrNotFound for a missing course, ErrForbidden for outsiders.
+func CheckAccess(ctx context.Context, q Querier, courseID int64, p middleware.Principal) error {
+	_, err := access(ctx, q, courseID, p)
+	return err
+}
+
+// Remove deletes a question (with its answers) or a single answer as a
+// moderation action, keeping comment_count in step. It does not check
+// permissions or write the audit log: the caller does both.
+func Remove(ctx context.Context, tx *sql.Tx, targetType string, id int64) (bool, error) {
+	switch targetType {
+	case "post":
+		res, err := tx.ExecContext(ctx, `DELETE FROM community_posts WHERE id = ? AND course_tag_id IS NOT NULL`, id)
+		if err != nil {
+			return false, err
+		}
+		n, _ := res.RowsAffected()
+		return n > 0, nil
+	case "comment":
+		var postID int64
+		err := tx.QueryRowContext(ctx, `SELECT post_id FROM comments WHERE id = ? FOR UPDATE`, id).Scan(&postID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM comments WHERE id = ?`, id); err != nil {
+			return false, err
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE community_posts SET comment_count = GREATEST(comment_count, 1) - 1 WHERE id = ?`, postID)
+		return err == nil, err
+	}
+	return false, ErrValidation
+}

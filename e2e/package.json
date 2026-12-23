@@ -5,7 +5,8 @@
   "scripts": {
     "walk": "node walk.js",
     "menu": "node menu.js",
-    "qa": "node qa.js"
+    "qa": "node qa.js",
+    "reports": "node reports.js"
   },
   "devDependencies": {
     "playwright": "1.63.0"
